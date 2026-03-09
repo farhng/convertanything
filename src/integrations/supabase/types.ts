@@ -14,7 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      conversions: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          error_message: string | null
+          file_size_bytes: number | null
+          id: string
+          result_path: string | null
+          session_id: string
+          source_filename: string
+          source_format: string
+          source_path: string | null
+          status: string
+          target_format: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          file_size_bytes?: number | null
+          id?: string
+          result_path?: string | null
+          session_id: string
+          source_filename: string
+          source_format: string
+          source_path?: string | null
+          status?: string
+          target_format: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          file_size_bytes?: number | null
+          id?: string
+          result_path?: string | null
+          session_id?: string
+          source_filename?: string
+          source_format?: string
+          source_path?: string | null
+          status?: string
+          target_format?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
