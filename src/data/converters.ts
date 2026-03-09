@@ -102,6 +102,9 @@ export const converters: Converter[] = [
   doc('pdf', 'doc'), doc('pdf', 'docx'), doc('doc', 'pdf'), doc('docx', 'pdf'),
   doc('pdf', 'xls'), doc('pdf', 'xlsx'), doc('pdf', 'ppt'), doc('pdf', 'pptx'),
   doc('docx', 'txt'), doc('txt', 'pdf'), doc('odt', 'docx'), doc('rtf', 'docx'),
+  // Ebooks
+  doc('epub', 'pdf'), doc('epub', 'mobi'), doc('epub', 'docx'),
+  doc('mobi', 'epub'), doc('mobi', 'pdf'), doc('pdf', 'epub'),
   // Images
   img('jpg', 'png'), img('jpeg', 'png'), img('png', 'jpg'), img('heic', 'jpg'),
   img('webp', 'jpg'), img('webp', 'png'), img('svg', 'png'), img('png', 'svg'),
