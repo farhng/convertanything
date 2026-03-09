@@ -1,0 +1,4 @@
+project_id = "sgogmqifgwhluegcoubk"
+
+[functions.convert-file]
+verify_jwt = false
