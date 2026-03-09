@@ -1,6 +1,6 @@
 import { useParams, Link } from "react-router-dom";
 import { useState } from "react";
-import { ArrowRight, Check, Download, Loader2, ArrowLeft } from "lucide-react";
+import { ArrowRight, Check, Download, Loader2, ArrowLeft, AlertCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
@@ -8,15 +8,13 @@ import Footer from "@/components/Footer";
 import FileUploadZone from "@/components/FileUploadZone";
 import ConverterCard from "@/components/ConverterCard";
 import { getConverterBySlug, converters } from "@/data/converters";
-
-type ConvertState = "upload" | "converting" | "done";
+import { useFileConversion } from "@/hooks/useFileConversion";
 
 const ConverterPage = () => {
   const { slug } = useParams<{ slug: string }>();
   const converter = getConverterBySlug(slug || "");
   const [file, setFile] = useState<File | null>(null);
-  const [state, setState] = useState<ConvertState>("upload");
-  const [progress, setProgress] = useState(0);
+  const { status, progress, result, error, convert, reset } = useFileConversion();
 
   if (!converter) {
     return (
@@ -32,20 +30,22 @@ const ConverterPage = () => {
   }
 
   const handleConvert = () => {
-    setState("converting");
-    setProgress(0);
-    const interval = setInterval(() => {
-      setProgress(p => {
-        if (p >= 100) { clearInterval(interval); setState("done"); return 100; }
-        return p + Math.random() * 15 + 5;
-      });
-    }, 300);
+    if (!file) return;
+    convert(file, converter.from, converter.to);
   };
 
   const handleReset = () => {
     setFile(null);
-    setState("upload");
-    setProgress(0);
+    reset();
+  };
+
+  const handleDownload = () => {
+    if (result?.downloadUrl) {
+      const a = document.createElement("a");
+      a.href = result.downloadUrl;
+      a.download = result.filename;
+      a.click();
+    }
   };
 
   const related = converters
@@ -58,6 +58,8 @@ const ConverterPage = () => {
     { q: "Is my file secure?", a: "All files are encrypted during transfer and automatically deleted after 24 hours." },
     { q: "What is the maximum file size?", a: "Free users can upload files up to 100MB." },
   ];
+
+  const isProcessing = status === "uploading" || status === "processing";
 
   return (
     <div className="min-h-screen bg-background">
@@ -77,7 +79,7 @@ const ConverterPage = () => {
           {/* Converter UI */}
           <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-card">
             <AnimatePresence mode="wait">
-              {state === "upload" && (
+              {status === "idle" && (
                 <motion.div key="upload" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   <FileUploadZone
                     onFileSelect={setFile}
@@ -95,21 +97,24 @@ const ConverterPage = () => {
                 </motion.div>
               )}
 
-              {state === "converting" && (
+              {isProcessing && (
                 <motion.div key="converting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="py-10 text-center">
                   <Loader2 className="mx-auto h-10 w-10 animate-spin text-primary" />
-                  <p className="mt-4 font-semibold text-foreground">Converting your file...</p>
+                  <p className="mt-4 font-semibold text-foreground">
+                    {status === "uploading" ? "Uploading your file..." : "Converting your file..."}
+                  </p>
                   <div className="mx-auto mt-4 h-2 max-w-xs overflow-hidden rounded-full bg-secondary">
                     <motion.div
                       className="h-full gradient-bg rounded-full"
-                      style={{ width: `${Math.min(progress, 100)}%` }}
+                      animate={{ width: `${Math.min(progress, 100)}%` }}
+                      transition={{ duration: 0.3 }}
                     />
                   </div>
                   <p className="mt-2 text-sm text-muted-foreground">{Math.min(Math.round(progress), 100)}%</p>
                 </motion.div>
               )}
 
-              {state === "done" && (
+              {status === "completed" && result && (
                 <motion.div key="done" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="py-10 text-center">
                   <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent/10">
                     <Check className="h-8 w-8 text-accent" />
@@ -117,11 +122,22 @@ const ConverterPage = () => {
                   <p className="mt-4 font-display text-xl font-bold text-foreground">Conversion Complete!</p>
                   <p className="mt-1 text-sm text-muted-foreground">Your {converter.to} file is ready to download.</p>
                   <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-                    <Button variant="hero" size="lg">
+                    <Button variant="hero" size="lg" onClick={handleDownload}>
                       <Download className="mr-2 h-4 w-4" /> Download {converter.to}
                     </Button>
                     <Button variant="outline" onClick={handleReset}>Convert Another File</Button>
                   </div>
+                </motion.div>
+              )}
+
+              {status === "failed" && (
+                <motion.div key="error" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="py-10 text-center">
+                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">
+                    <AlertCircle className="h-8 w-8 text-destructive" />
+                  </div>
+                  <p className="mt-4 font-display text-xl font-bold text-foreground">Conversion Failed</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{error || "Something went wrong. Please try again."}</p>
+                  <Button variant="outline" className="mt-6" onClick={handleReset}>Try Again</Button>
                 </motion.div>
               )}
             </AnimatePresence>
