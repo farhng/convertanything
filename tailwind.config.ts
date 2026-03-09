@@ -12,8 +12,20 @@ export default {
         "2xl": "1400px",
       },
     },
+    fontFamily: {
+      sans: ['Inter', 'system-ui', 'sans-serif'],
+      display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+    },
     extend: {
       colors: {
+        converter: {
+          doc: "hsl(var(--converter-doc))",
+          image: "hsl(var(--converter-image))",
+          video: "hsl(var(--converter-video))",
+          audio: "hsl(var(--converter-audio))",
+          data: "hsl(var(--converter-data))",
+          archive: "hsl(var(--converter-archive))",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
