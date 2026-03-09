@@ -64,6 +64,14 @@ const converters = {
   "aac-to-mp3": ffmpegAudio("mp3", "libmp3lame"),
   "wav-to-aac": ffmpegAudio("aac", "aac"),
 
+  // === EBOOKS (Calibre) ===
+  "epub-to-pdf": calibre("pdf"),
+  "epub-to-mobi": calibre("mobi"),
+  "epub-to-docx": calibre("docx"),
+  "mobi-to-epub": calibre("epub"),
+  "mobi-to-pdf": calibre("pdf"),
+  "pdf-to-epub": calibre("epub"),
+
   // === ARCHIVES (7z) ===
   "rar-to-zip": archiveConvert("zip"),
   "zip-to-7z": archiveConvert("7z"),
