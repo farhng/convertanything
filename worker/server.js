@@ -130,6 +130,14 @@ function ffmpegGif() {
   };
 }
 
+function calibre(targetFormat) {
+  return async (inputPath) => {
+    const outPath = inputPath.replace(/\.[^.]+$/, `.${targetFormat}`);
+    await exec("ebook-convert", [inputPath, outPath]);
+    return outPath;
+  };
+}
+
 function archiveConvert(targetFormat) {
   return async (inputPath) => {
     const extractDir = fs.mkdtempSync(path.join(os.tmpdir(), "arc-"));

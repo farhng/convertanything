@@ -7,6 +7,7 @@ RUN apt-get update && apt-get install -y \
   ffmpeg \
   imagemagick \
   libreoffice \
+  calibre \
   p7zip-full \
   curl \
   && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
