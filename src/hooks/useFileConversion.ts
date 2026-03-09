@@ -76,9 +76,9 @@ export function useFileConversion() {
         formData.append("sessionId", sessionId);
         formData.append("conversionId", conversionRecord.id);
 
-        const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID;
+        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
         const response = await fetch(
-          `https://${projectId}.supabase.co/functions/v1/convert-file`,
+          `${supabaseUrl}/functions/v1/convert-file`,
           {
             method: "POST",
             body: formData,
