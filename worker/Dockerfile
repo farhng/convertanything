@@ -9,13 +9,17 @@ RUN apt-get update && apt-get install -y \
   libreoffice \
   calibre \
   p7zip-full \
+  file \
   curl \
   && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
   && apt-get install -y nodejs \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Fix ImageMagick policy to allow PDF operations
-RUN sed -i 's/rights="none" pattern="PDF"/rights="read|write" pattern="PDF"/' /etc/ImageMagick-6/policy.xml || true
+# Harden ImageMagick policy.xml
+COPY imagemagick-policy.xml /etc/ImageMagick-6/policy.xml
+
+# Create non-root user for running the worker
+RUN groupadd -r converter && useradd -r -g converter -m -s /bin/false converter
 
 WORKDIR /app
 
@@ -23,6 +27,12 @@ COPY package.json package-lock.json* ./
 RUN npm install --production
 
 COPY server.js ./
+
+# Create temp directory owned by converter user
+RUN mkdir -p /tmp/conversions && chown converter:converter /tmp/conversions
+
+# Switch to non-root user
+USER converter
 
 EXPOSE 3000
 

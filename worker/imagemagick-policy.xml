@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policymap [
+  <!ELEMENT policymap (policy)*>
+  <!ATTLIST policy domain CDATA #REQUIRED>
+  <!ATTLIST policy name CDATA #IMPLIED>
+  <!ATTLIST policy pattern CDATA #IMPLIED>
+  <!ATTLIST policy rights CDATA #IMPLIED>
+  <!ATTLIST policy stealth CDATA #IMPLIED>
+  <!ATTLIST policy value CDATA #IMPLIED>
+  <!ELEMENT policy (#PCDATA)>
+]>
+<!--
+  Hardened ImageMagick security policy for file conversion worker.
+  Blocks all network access, risky coders, and limits resources.
+-->
+<policymap>
+  <!-- Resource limits -->
+  <policy domain="resource" name="memory" value="256MiB"/>
+  <policy domain="resource" name="map" value="512MiB"/>
+  <policy domain="resource" name="width" value="16KP"/>
+  <policy domain="resource" name="height" value="16KP"/>
+  <policy domain="resource" name="area" value="128MP"/>
+  <policy domain="resource" name="disk" value="200MiB"/>
+  <policy domain="resource" name="file" value="768"/>
+  <policy domain="resource" name="thread" value="4"/>
+  <policy domain="resource" name="throttle" value="0"/>
+  <policy domain="resource" name="time" value="60"/>
+  <policy domain="resource" name="list-length" value="128"/>
+
+  <!-- Disable all coders first -->
+  <policy domain="coder" rights="none" pattern="*"/>
+
+  <!-- Allow only safe image coders -->
+  <policy domain="coder" rights="read|write" pattern="PNG"/>
+  <policy domain="coder" rights="read|write" pattern="JPEG"/>
+  <policy domain="coder" rights="read|write" pattern="JPG"/>
+  <policy domain="coder" rights="read|write" pattern="GIF"/>
+  <policy domain="coder" rights="read|write" pattern="BMP"/>
+  <policy domain="coder" rights="read|write" pattern="TIFF"/>
+  <policy domain="coder" rights="read|write" pattern="WEBP"/>
+  <policy domain="coder" rights="read" pattern="HEIC"/>
+  <policy domain="coder" rights="read" pattern="SVG"/>
+  <policy domain="coder" rights="read|write" pattern="PDF"/>
+
+  <!-- Block dangerous coders explicitly -->
+  <policy domain="coder" rights="none" pattern="MVG"/>
+  <policy domain="coder" rights="none" pattern="MSL"/>
+  <policy domain="coder" rights="none" pattern="TEXT"/>
+  <policy domain="coder" rights="none" pattern="SHOW"/>
+  <policy domain="coder" rights="none" pattern="WIN"/>
+  <policy domain="coder" rights="none" pattern="PLT"/>
+  <policy domain="coder" rights="none" pattern="PS"/>
+  <policy domain="coder" rights="none" pattern="PS2"/>
+  <policy domain="coder" rights="none" pattern="PS3"/>
+  <policy domain="coder" rights="none" pattern="EPS"/>
+  <policy domain="coder" rights="none" pattern="XPS"/>
+  <policy domain="coder" rights="none" pattern="LABEL"/>
+  <policy domain="coder" rights="none" pattern="URL"/>
+  <policy domain="coder" rights="none" pattern="EPHEMERAL"/>
+
+  <!-- Block all network/pipe access -->
+  <policy domain="path" rights="none" pattern="@*"/>
+  <policy domain="filter" rights="none" pattern="*"/>
+
+  <!-- Disable Ghostscript for security (if not needed) -->
+  <policy domain="delegate" rights="none" pattern="gs"/>
+</policymap>
