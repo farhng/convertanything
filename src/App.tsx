@@ -7,6 +7,8 @@ import HomePage from "./pages/HomePage";
 import ToolsPage from "./pages/ToolsPage";
 import ConverterPage from "./pages/ConverterPage";
 import PricingPage from "./pages/PricingPage";
+import PdfToolsPage from "./pages/PdfToolsPage";
+import PdfToolPage from "./pages/PdfToolPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -22,6 +24,8 @@ const App = () => (
           <Route path="/tools" element={<ToolsPage />} />
           <Route path="/convert/:slug" element={<ConverterPage />} />
           <Route path="/pricing" element={<PricingPage />} />
+          <Route path="/pdf-tools" element={<PdfToolsPage />} />
+          <Route path="/pdf/:slug" element={<PdfToolPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

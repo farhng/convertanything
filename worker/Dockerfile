@@ -2,7 +2,7 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install all conversion engines
+# Install all conversion engines + PDF tools
 RUN apt-get update && apt-get install -y \
   ffmpeg \
   imagemagick \
@@ -11,6 +11,16 @@ RUN apt-get update && apt-get install -y \
   p7zip-full \
   file \
   curl \
+  qpdf \
+  ghostscript \
+  poppler-utils \
+  tesseract-ocr \
+  tesseract-ocr-eng \
+  tesseract-ocr-ara \
+  tesseract-ocr-spa \
+  tesseract-ocr-fra \
+  tesseract-ocr-deu \
+  tesseract-ocr-chi-sim \
   && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
   && apt-get install -y nodejs \
   && apt-get clean && rm -rf /var/lib/apt/lists/*

@@ -4,15 +4,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // ============ SECURITY CONFIGURATION ============
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
-const SIGNED_URL_EXPIRY = 1800; // 30 minutes (reduced from 1 hour)
-const RATE_LIMIT_WINDOW_MS = 60000; // 1 minute
-const RATE_LIMIT_MAX_REQUESTS = 10; // per window per IP
+const SIGNED_URL_EXPIRY = 1800; // 30 minutes
+const RATE_LIMIT_WINDOW_MS = 60000;
+const RATE_LIMIT_MAX_REQUESTS = 10;
 
-// In-memory rate limiter (resets on cold start, acceptable for edge function)
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 
 const ALLOWED_ORIGINS = [
-  "https://flexi-file-flow.lovable.app",
+  "https://convertanything.lovable.app",
   "https://id-preview--4e649340-bfd6-415d-b3da-cb56d001d520.lovable.app",
 ];
 
@@ -30,14 +29,14 @@ function getCorsHeaders(req: Request) {
   };
 }
 
-// Blocked extensions - executables and scripts
 const BLOCKED_EXTENSIONS = new Set([
   "exe", "bat", "sh", "cmd", "com", "msi", "scr", "pif", "vbs", "vbe",
   "js", "jse", "wsf", "wsh", "ps1", "reg", "inf", "lnk", "dll", "sys",
   "hta", "app", "action",
 ]);
 
-// Data conversions that work natively in Deno
+// ============ NATIVE DATA CONVERSIONS ============
+
 function csvToJson(csv: string): string {
   const lines = csv.trim().split("\n");
   if (lines.length < 2) return "[]";
@@ -87,11 +86,24 @@ const workerConversions = new Set([
   "pdf-to-doc", "pdf-to-docx", "doc-to-pdf", "docx-to-pdf",
   "pdf-to-xls", "pdf-to-xlsx", "pdf-to-ppt", "pdf-to-pptx",
   "docx-to-txt", "txt-to-pdf", "odt-to-docx", "rtf-to-docx",
+  "ppt-to-pdf", "pptx-to-pdf", "xls-to-pdf", "xlsx-to-pdf",
+  "html-to-pdf", "htm-to-pdf",
   "jpg-to-png", "jpeg-to-png", "png-to-jpg", "heic-to-jpg",
   "webp-to-jpg", "webp-to-png", "svg-to-png", "bmp-to-jpg", "tiff-to-jpg",
+  "jpg-to-pdf", "jpeg-to-pdf", "png-to-pdf",
   "mp4-to-avi", "avi-to-mp4", "mkv-to-mp4", "mov-to-mp4", "webm-to-mp4", "mp4-to-gif",
   "mp3-to-wav", "wav-to-mp3", "m4a-to-mp3", "flac-to-mp3", "aac-to-mp3", "wav-to-aac",
   "rar-to-zip", "zip-to-7z", "7z-to-zip", "tar-to-zip",
+]);
+
+// PDF tools that go to the worker's /pdf-tool endpoint
+const pdfToolIds = new Set([
+  "merge-pdf", "split-pdf", "compress-pdf", "rotate-pdf",
+  "protect-pdf", "unlock-pdf", "watermark-pdf",
+  "ocr-pdf", "repair-pdf",
+  "pdf-to-jpg", "jpg-to-pdf", "pdf-to-pdfa",
+  "pdf-to-word", "pdf-to-powerpoint", "pdf-to-excel",
+  "word-to-pdf", "powerpoint-to-pdf", "excel-to-pdf", "html-to-pdf",
 ]);
 
 const allSupportedConversions = new Set([
@@ -128,7 +140,6 @@ function checkRateLimit(ip: string): boolean {
   return entry.count <= RATE_LIMIT_MAX_REQUESTS;
 }
 
-// Cleanup old rate limit entries periodically
 setInterval(() => {
   const now = Date.now();
   for (const [ip, entry] of rateLimitMap) {
@@ -146,7 +157,6 @@ serve(async (req) => {
   }
 
   try {
-    // Rate limiting
     const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
                      req.headers.get("cf-connecting-ip") || "unknown";
     if (!checkRateLimit(clientIp)) {
@@ -161,6 +171,15 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     const formData = await req.formData();
+
+    // Check if this is a PDF tool request
+    const toolId = formData.get("tool") as string | null;
+
+    if (toolId) {
+      return await handlePdfTool(formData, toolId, supabase, corsHeaders);
+    }
+
+    // Standard conversion flow
     const file = formData.get("file") as File;
     const rawSourceFormat = formData.get("sourceFormat") as string;
     const rawTargetFormat = formData.get("targetFormat") as string;
@@ -174,7 +193,6 @@ serve(async (req) => {
       );
     }
 
-    // Validate & sanitize formats
     const sourceFormat = sanitizeFormat(rawSourceFormat);
     const targetFormat = sanitizeFormat(rawTargetFormat);
     if (!sourceFormat || !targetFormat) {
@@ -184,7 +202,6 @@ serve(async (req) => {
       );
     }
 
-    // Validate file size
     if (file.size > MAX_FILE_SIZE) {
       return new Response(
         JSON.stringify({ error: "File exceeds maximum size of 100MB" }),
@@ -192,7 +209,6 @@ serve(async (req) => {
       );
     }
 
-    // Check blocked extensions
     if (hasBlockedExtension(file.name)) {
       return new Response(
         JSON.stringify({ error: "File type not allowed" }),
@@ -200,9 +216,7 @@ serve(async (req) => {
       );
     }
 
-    // Check double extensions
     if (hasDoubleExtension(file.name)) {
-      // Only block if any part is a blocked extension
       const parts = file.name.split(".");
       if (parts.slice(0, -1).some((p) => BLOCKED_EXTENSIONS.has(p.toLowerCase()))) {
         return new Response(
@@ -212,7 +226,6 @@ serve(async (req) => {
       }
     }
 
-    // Validate session ID format (UUID)
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) {
       return new Response(
         JSON.stringify({ error: "Invalid session" }),
@@ -222,7 +235,6 @@ serve(async (req) => {
 
     const conversionKey = `${sourceFormat}-to-${targetFormat}`;
 
-    // Validate conversion is supported
     if (!allSupportedConversions.has(conversionKey)) {
       return new Response(
         JSON.stringify({ error: "Unsupported conversion type" }),
@@ -230,14 +242,12 @@ serve(async (req) => {
       );
     }
 
-    // Update status to processing
     if (conversionId) {
       await supabase.from("conversions").update({ status: "processing" }).eq("id", conversionId);
     }
 
     const fileBytes = new Uint8Array(await file.arrayBuffer());
     let resultBytes: Uint8Array;
-    // Sanitize output filename
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").substring(0, 200);
     const resultFilename = safeName.replace(/\.[^.]+$/, `.${targetFormat}`);
 
@@ -250,8 +260,7 @@ serve(async (req) => {
       if (!workerUrl) {
         if (conversionId) {
           await supabase.from("conversions").update({
-            status: "failed",
-            error_message: "Conversion service unavailable",
+            status: "failed", error_message: "Conversion service unavailable",
           }).eq("id", conversionId);
         }
         return new Response(
@@ -271,10 +280,7 @@ serve(async (req) => {
         headers: workerKey ? { "x-api-key": workerKey } : {},
       });
 
-      if (!workerResponse.ok) {
-        throw new Error("Conversion service error");
-      }
-
+      if (!workerResponse.ok) throw new Error("Conversion service error");
       resultBytes = new Uint8Array(await workerResponse.arrayBuffer());
     } else {
       return new Response(
@@ -283,7 +289,7 @@ serve(async (req) => {
       );
     }
 
-    // Upload result to storage
+    // Upload result
     const resultPath = `results/${sessionId}/${Date.now()}_${resultFilename}`;
     const { error: uploadError } = await supabase.storage
       .from("conversions")
@@ -295,8 +301,7 @@ serve(async (req) => {
     if (uploadError) {
       if (conversionId) {
         await supabase.from("conversions").update({
-          status: "failed",
-          error_message: "Failed to save result",
+          status: "failed", error_message: "Failed to save result",
         }).eq("id", conversionId);
       }
       return new Response(
@@ -305,7 +310,6 @@ serve(async (req) => {
       );
     }
 
-    // Create signed URL with shorter expiry
     const { data: signedData, error: signedError } = await supabase.storage
       .from("conversions")
       .createSignedUrl(resultPath, SIGNED_URL_EXPIRY);
@@ -317,7 +321,6 @@ serve(async (req) => {
       );
     }
 
-    // Update conversion record
     if (conversionId) {
       await supabase.from("conversions").update({
         status: "completed",
@@ -337,10 +340,192 @@ serve(async (req) => {
     );
   } catch (error) {
     console.error("Conversion error:", error);
-    // Never expose internal details
     return new Response(
       JSON.stringify({ error: "Conversion failed. Please try again." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 });
+
+// ============ PDF TOOL HANDLER ============
+
+async function handlePdfTool(
+  formData: FormData,
+  toolId: string,
+  supabase: any,
+  corsHeaders: Record<string, string>
+) {
+  // Validate tool ID
+  if (!pdfToolIds.has(toolId)) {
+    return new Response(
+      JSON.stringify({ error: "Unsupported PDF tool" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  const sessionId = formData.get("sessionId") as string;
+  const conversionId = formData.get("conversionId") as string;
+  const optionsStr = formData.get("options") as string || "{}";
+
+  if (!sessionId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) {
+    return new Response(
+      JSON.stringify({ error: "Invalid session" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  let options: Record<string, string>;
+  try {
+    options = JSON.parse(optionsStr);
+  } catch {
+    return new Response(
+      JSON.stringify({ error: "Invalid options" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  // Collect files
+  const files: File[] = [];
+  for (const [key, value] of formData.entries()) {
+    if (key === "files" && value instanceof File) {
+      files.push(value);
+    }
+  }
+
+  if (files.length === 0) {
+    return new Response(
+      JSON.stringify({ error: "No files provided" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  // Validate total size
+  const totalSize = files.reduce((sum, f) => sum + f.size, 0);
+  if (totalSize > MAX_FILE_SIZE) {
+    return new Response(
+      JSON.stringify({ error: "Total file size exceeds 100MB limit" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  // Validate file extensions
+  for (const file of files) {
+    if (hasBlockedExtension(file.name)) {
+      return new Response(
+        JSON.stringify({ error: "File type not allowed" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+  }
+
+  if (conversionId) {
+    await supabase.from("conversions").update({ status: "processing" }).eq("id", conversionId);
+  }
+
+  const workerUrl = Deno.env.get("CONVERSION_WORKER_URL");
+  const workerKey = Deno.env.get("CONVERSION_WORKER_KEY");
+
+  if (!workerUrl) {
+    if (conversionId) {
+      await supabase.from("conversions").update({
+        status: "failed", error_message: "Service unavailable",
+      }).eq("id", conversionId);
+    }
+    return new Response(
+      JSON.stringify({ error: "PDF processing service temporarily unavailable" }),
+      { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  // Forward to worker
+  const workerFormData = new FormData();
+  workerFormData.append("tool", toolId);
+  workerFormData.append("options", JSON.stringify(options));
+  for (const file of files) {
+    const fileBytes = new Uint8Array(await file.arrayBuffer());
+    workerFormData.append("files", new Blob([fileBytes]), file.name);
+  }
+
+  const workerResponse = await fetch(`${workerUrl}/pdf-tool`, {
+    method: "POST",
+    body: workerFormData,
+    headers: workerKey ? { "x-api-key": workerKey } : {},
+  });
+
+  if (!workerResponse.ok) {
+    const errText = await workerResponse.text().catch(() => "");
+    let errMsg = "Processing failed";
+    try {
+      const errJson = JSON.parse(errText);
+      errMsg = errJson.error || errMsg;
+    } catch {}
+
+    if (conversionId) {
+      await supabase.from("conversions").update({
+        status: "failed", error_message: errMsg,
+      }).eq("id", conversionId);
+    }
+    return new Response(
+      JSON.stringify({ error: errMsg }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  const resultBytes = new Uint8Array(await workerResponse.arrayBuffer());
+
+  // Determine output filename
+  const safeName = files[0].name.replace(/[^a-zA-Z0-9._-]/g, "_").substring(0, 200);
+  const contentDisposition = workerResponse.headers.get("content-disposition") || "";
+  const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+  const resultFilename = filenameMatch?.[1] || safeName.replace(/\.[^.]+$/, `_${toolId}.pdf`);
+
+  // Upload result to storage
+  const resultPath = `results/${sessionId}/${Date.now()}_${resultFilename}`;
+  const { error: uploadError } = await supabase.storage
+    .from("conversions")
+    .upload(resultPath, resultBytes, {
+      contentType: "application/pdf",
+      upsert: true,
+    });
+
+  if (uploadError) {
+    if (conversionId) {
+      await supabase.from("conversions").update({
+        status: "failed", error_message: "Failed to save result",
+      }).eq("id", conversionId);
+    }
+    return new Response(
+      JSON.stringify({ error: "Failed to save processed file" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  const { data: signedData, error: signedError } = await supabase.storage
+    .from("conversions")
+    .createSignedUrl(resultPath, SIGNED_URL_EXPIRY);
+
+  if (signedError) {
+    return new Response(
+      JSON.stringify({ error: "Failed to generate download link" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  if (conversionId) {
+    await supabase.from("conversions").update({
+      status: "completed",
+      result_path: resultPath,
+      completed_at: new Date().toISOString(),
+    }).eq("id", conversionId);
+  }
+
+  return new Response(
+    JSON.stringify({
+      success: true,
+      downloadUrl: signedData.signedUrl,
+      filename: resultFilename,
+      conversionId,
+    }),
+    { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+  );
+}
