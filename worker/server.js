@@ -14,15 +14,17 @@ const MAX_CONCURRENT_JOBS = 5;
 const MAX_ARCHIVE_FILES = 500;
 const MAX_ARCHIVE_EXTRACTED_SIZE = 500 * 1024 * 1024; // 500MB
 const TEMP_FILE_MAX_AGE_MS = 60 * 60 * 1000; // 1 hour
+const MAX_PDF_PAGES = 1000;
 
 // Allowed MIME type prefixes per category
 const ALLOWED_MIME_PREFIXES = {
-  document: ["application/pdf", "application/msword", "application/vnd.openxmlformats", "application/vnd.oasis.opendocument", "text/plain", "text/rtf", "application/rtf"],
+  document: ["application/pdf", "application/msword", "application/vnd.openxmlformats", "application/vnd.oasis.opendocument", "text/plain", "text/rtf", "application/rtf", "text/html"],
   image: ["image/"],
   video: ["video/"],
   audio: ["audio/"],
   archive: ["application/zip", "application/x-rar", "application/x-7z", "application/x-tar", "application/gzip", "application/x-compressed"],
   ebook: ["application/epub", "application/x-mobipocket", "application/pdf"],
+  pdf: ["application/pdf"],
 };
 
 // Blocked extensions
@@ -46,11 +48,19 @@ const upload = multer({
   },
 });
 
+const multiUpload = multer({
+  dest: os.tmpdir(),
+  limits: {
+    fileSize: MAX_FILE_SIZE,
+    files: 10,
+    fields: 10,
+  },
+});
+
 const API_KEY = process.env.WORKER_API_KEY || "";
 
 // ============ SECURITY MIDDLEWARE ============
 
-// Security headers on all responses
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -61,9 +71,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// Auth middleware
 app.use((req, res, next) => {
-  // Allow health check without auth
   if (req.path === "/health") return next();
   if (!API_KEY) {
     console.warn("WARNING: WORKER_API_KEY not set. All requests accepted.");
@@ -81,18 +89,13 @@ app.get("/health", (_, res) => res.json({ status: "ok" }));
 
 function sanitizeFilename(filename) {
   if (!filename || typeof filename !== "string") return "file";
-  // Remove path traversal
   let safe = path.basename(filename);
-  // Remove null bytes
   safe = safe.replace(/\0/g, "");
-  // Allow only alphanumeric, dash, underscore, dot
   safe = safe.replace(/[^a-zA-Z0-9._-]/g, "_");
-  // Prevent double extensions (keep only last)
   const parts = safe.split(".");
   if (parts.length > 2) {
     safe = parts[0] + "." + parts[parts.length - 1];
   }
-  // Limit length
   if (safe.length > 200) safe = safe.substring(0, 200);
   return safe || "file";
 }
@@ -112,7 +115,7 @@ function detectMimeType(filePath) {
 }
 
 function getFormatCategory(format) {
-  const docFormats = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "rtf"];
+  const docFormats = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "odt", "rtf", "html", "htm"];
   const imgFormats = ["jpg", "jpeg", "png", "webp", "svg", "bmp", "tiff", "heic"];
   const vidFormats = ["mp4", "avi", "mkv", "mov", "webm", "gif"];
   const audFormats = ["mp3", "wav", "m4a", "flac", "aac"];
@@ -137,17 +140,38 @@ function validateMimeType(detectedMime, sourceFormat) {
   return allowedPrefixes.some((prefix) => detectedMime.startsWith(prefix));
 }
 
+function validatePdfMime(detectedMime) {
+  return detectedMime && detectedMime.startsWith("application/pdf");
+}
+
+function validateImageMime(detectedMime) {
+  return detectedMime && detectedMime.startsWith("image/");
+}
+
 // ============ EXTENSION VALIDATION ============
 
 function hasBlockedExtension(filename) {
   if (!filename) return true;
   const lower = filename.toLowerCase();
-  // Check for double extensions
   const parts = lower.split(".");
   for (const part of parts) {
     if (BLOCKED_EXTENSIONS.has(part)) return true;
   }
   return false;
+}
+
+// ============ PDF PAGE COUNT ============
+
+function getPdfPageCount(filePath) {
+  try {
+    const result = execFileSync("qpdf", ["--show-npages", filePath], {
+      timeout: 10000,
+      encoding: "utf8",
+    });
+    return parseInt(result.trim(), 10) || 0;
+  } catch {
+    return 0;
+  }
 }
 
 // ============ ARCHIVE BOMB DETECTION ============
@@ -177,6 +201,17 @@ async function checkArchiveSafety(filePath) {
   });
 }
 
+// ============ EXEC HELPER ============
+
+function exec(cmd, args) {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { timeout: MAX_CONVERSION_TIMEOUT, maxBuffer: 10 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`Conversion failed`));
+      else resolve(stdout);
+    });
+  });
+}
+
 // ============ CONVERSION FUNCTIONS ============
 
 const converters = {
@@ -193,8 +228,14 @@ const converters = {
   "txt-to-pdf": libreoffice("pdf"),
   "odt-to-docx": libreoffice("docx"),
   "rtf-to-docx": libreoffice("docx"),
+  "ppt-to-pdf": libreoffice("pdf"),
+  "pptx-to-pdf": libreoffice("pdf"),
+  "xls-to-pdf": libreoffice("pdf"),
+  "xlsx-to-pdf": libreoffice("pdf"),
+  "html-to-pdf": libreoffice("pdf"),
+  "htm-to-pdf": libreoffice("pdf"),
 
-  // Images (ImageMagick) - with security flags
+  // Images (ImageMagick)
   "jpg-to-png": imageMagick("png"),
   "jpeg-to-png": imageMagick("png"),
   "png-to-jpg": imageMagick("jpg"),
@@ -204,8 +245,11 @@ const converters = {
   "svg-to-png": imageMagick("png"),
   "bmp-to-jpg": imageMagick("jpg"),
   "tiff-to-jpg": imageMagick("jpg"),
+  "jpg-to-pdf": imageMagickToPdf(),
+  "jpeg-to-pdf": imageMagickToPdf(),
+  "png-to-pdf": imageMagickToPdf(),
 
-  // Video (FFmpeg) - with protocol restrictions
+  // Video (FFmpeg)
   "mp4-to-avi": ffmpeg("avi"),
   "avi-to-mp4": ffmpeg("mp4"),
   "mkv-to-mp4": ffmpeg("mp4"),
@@ -213,7 +257,7 @@ const converters = {
   "webm-to-mp4": ffmpeg("mp4"),
   "mp4-to-gif": ffmpegGif(),
 
-  // Audio (FFmpeg) - with protocol restrictions
+  // Audio (FFmpeg)
   "mp3-to-wav": ffmpeg("wav"),
   "wav-to-mp3": ffmpegAudio("mp3", "libmp3lame"),
   "m4a-to-mp3": ffmpegAudio("mp3", "libmp3lame"),
@@ -229,7 +273,7 @@ const converters = {
   "mobi-to-pdf": calibre("pdf"),
   "pdf-to-epub": calibre("epub"),
 
-  // Archives (7z) - with bomb detection
+  // Archives (7z)
   "rar-to-zip": archiveConvert("zip"),
   "zip-to-7z": archiveConvert("7z"),
   "7z-to-zip": archiveConvert("zip"),
@@ -253,7 +297,20 @@ function libreoffice(targetFormat) {
 function imageMagick(targetFormat) {
   return async (inputPath) => {
     const outPath = inputPath + `.${targetFormat}`;
-    // Security: limit resources via command-line flags
+    await exec("convert", [
+      "-limit", "memory", "256MiB",
+      "-limit", "map", "512MiB",
+      "-limit", "disk", "200MiB",
+      "-limit", "time", "60",
+      inputPath, outPath,
+    ]);
+    return outPath;
+  };
+}
+
+function imageMagickToPdf() {
+  return async (inputPath) => {
+    const outPath = inputPath + ".pdf";
     await exec("convert", [
       "-limit", "memory", "256MiB",
       "-limit", "map", "512MiB",
@@ -268,13 +325,9 @@ function imageMagick(targetFormat) {
 function ffmpeg(targetFormat) {
   return async (inputPath) => {
     const outPath = inputPath + `.${targetFormat}`;
-    // Security: restrict to file protocol only
     await exec("ffmpeg", [
       "-protocol_whitelist", "file,pipe",
-      "-i", inputPath,
-      "-y",
-      "-nostdin",
-      outPath,
+      "-i", inputPath, "-y", "-nostdin", outPath,
     ]);
     return outPath;
   };
@@ -285,11 +338,7 @@ function ffmpegAudio(targetFormat, codec) {
     const outPath = inputPath + `.${targetFormat}`;
     await exec("ffmpeg", [
       "-protocol_whitelist", "file,pipe",
-      "-i", inputPath,
-      "-acodec", codec,
-      "-y",
-      "-nostdin",
-      outPath,
+      "-i", inputPath, "-acodec", codec, "-y", "-nostdin", outPath,
     ]);
     return outPath;
   };
@@ -318,19 +367,14 @@ function calibre(targetFormat) {
 
 function archiveConvert(targetFormat) {
   return async (inputPath) => {
-    // Check for archive bombs BEFORE extraction
     await checkArchiveSafety(inputPath);
-
     const extractDir = fs.mkdtempSync(path.join(os.tmpdir(), "arc-"));
     await exec("7z", ["x", inputPath, `-o${extractDir}`, "-y"]);
-
-    // Verify extracted size
     const extractedSize = getDirSize(extractDir);
     if (extractedSize > MAX_ARCHIVE_EXTRACTED_SIZE) {
       cleanupDir(extractDir);
       throw new Error("Extracted archive exceeds size limit");
     }
-
     const outPath = inputPath + `.${targetFormat}`;
     await exec("7z", ["a", outPath, `${extractDir}/*`, "-y"]);
     cleanupDir(extractDir);
@@ -338,29 +382,256 @@ function archiveConvert(targetFormat) {
   };
 }
 
-function getDirSize(dir) {
-  let total = 0;
-  try {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        total += getDirSize(fullPath);
-      } else {
-        total += fs.statSync(fullPath).size;
-      }
-    }
-  } catch {}
-  return total;
-}
+// ============ PDF TOOL FUNCTIONS ============
 
-function exec(cmd, args) {
-  return new Promise((resolve, reject) => {
-    execFile(cmd, args, { timeout: MAX_CONVERSION_TIMEOUT, maxBuffer: 10 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (error) reject(new Error(`Conversion failed`)); // Don't expose internal details
-      else resolve(stdout);
-    });
-  });
+const pdfToolHandlers = {
+  "merge-pdf": async (files, options) => {
+    if (files.length < 2) throw new Error("At least 2 PDF files required for merging");
+    const outPath = path.join(os.tmpdir(), `merge_${Date.now()}.pdf`);
+    const args = ["--empty", "--pages"];
+    for (const f of files) {
+      args.push(f.path);
+    }
+    args.push("--", outPath);
+    await exec("qpdf", args);
+    return outPath;
+  },
+
+  "split-pdf": async (files, options) => {
+    const file = files[0];
+    const pageRange = options.pageRange || "1";
+    // Validate page range format
+    if (!/^[\d,\s-]+$/.test(pageRange)) throw new Error("Invalid page range format");
+    const outPath = path.join(os.tmpdir(), `split_${Date.now()}.pdf`);
+    await exec("qpdf", [file.path, "--pages", file.path, pageRange, "--", outPath]);
+    return outPath;
+  },
+
+  "compress-pdf": async (files, options) => {
+    const file = files[0];
+    const quality = options.quality || "medium";
+    const outPath = path.join(os.tmpdir(), `compress_${Date.now()}.pdf`);
+
+    // Ghostscript quality settings
+    const qualityMap = {
+      low: "/printer",
+      medium: "/ebook",
+      high: "/screen",
+    };
+    const pdfSettings = qualityMap[quality] || "/ebook";
+
+    await exec("gs", [
+      "-sDEVICE=pdfwrite",
+      `-dPDFSETTINGS=${pdfSettings}`,
+      "-dNOPAUSE", "-dBATCH", "-dQUIET",
+      "-dCompatibilityLevel=1.4",
+      `-sOutputFile=${outPath}`,
+      file.path,
+    ]);
+    return outPath;
+  },
+
+  "rotate-pdf": async (files, options) => {
+    const file = files[0];
+    const degrees = options.degrees || "90";
+    const pages = options.pages || "";
+    const outPath = path.join(os.tmpdir(), `rotate_${Date.now()}.pdf`);
+
+    // Validate degrees
+    if (!["90", "180", "270"].includes(degrees)) throw new Error("Invalid rotation angle");
+
+    const pageSpec = pages && /^[\d,\s-]+$/.test(pages) ? pages : "1-z";
+    await exec("qpdf", [file.path, `--rotate=+${degrees}:${pageSpec}`, "--", outPath]);
+    return outPath;
+  },
+
+  "protect-pdf": async (files, options) => {
+    const file = files[0];
+    const password = options.password;
+    if (!password || typeof password !== "string" || password.length < 1) {
+      throw new Error("Password is required");
+    }
+    if (password.length > 128) throw new Error("Password too long");
+    const outPath = path.join(os.tmpdir(), `protect_${Date.now()}.pdf`);
+    await exec("qpdf", [
+      "--encrypt", password, password, "256",
+      "--", file.path, outPath,
+    ]);
+    return outPath;
+  },
+
+  "unlock-pdf": async (files, options) => {
+    const file = files[0];
+    const password = options.password;
+    if (!password || typeof password !== "string") {
+      throw new Error("Password is required");
+    }
+    const outPath = path.join(os.tmpdir(), `unlock_${Date.now()}.pdf`);
+    await exec("qpdf", [
+      `--password=${password}`, "--decrypt",
+      file.path, outPath,
+    ]);
+    return outPath;
+  },
+
+  "watermark-pdf": async (files, options) => {
+    const file = files[0];
+    const text = (options.text || "CONFIDENTIAL").substring(0, 100);
+    // Sanitize text for PostScript
+    const safeText = text.replace(/[\\()]/g, "");
+    const outPath = path.join(os.tmpdir(), `watermark_${Date.now()}.pdf`);
+
+    // Create watermark overlay with Ghostscript
+    const watermarkPs = path.join(os.tmpdir(), `wm_${Date.now()}.ps`);
+    const psContent = `%!PS
+/Helvetica findfont 72 scalefont setfont
+0.85 setgray
+306 396 moveto
+45 rotate
+(${safeText}) dup stringwidth pop 2 div neg 0 rmoveto show
+showpage
+`;
+    fs.writeFileSync(watermarkPs, psContent);
+    const watermarkPdf = path.join(os.tmpdir(), `wm_${Date.now()}.pdf`);
+    await exec("gs", [
+      "-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dQUIET",
+      `-sOutputFile=${watermarkPdf}`,
+      "-g6120x7920", "-r720",
+      watermarkPs,
+    ]);
+
+    // Stamp watermark on each page
+    await exec("qpdf", [
+      file.path, "--overlay", watermarkPdf, "--", outPath,
+    ]);
+    cleanup(watermarkPs, watermarkPdf);
+    return outPath;
+  },
+
+  "ocr-pdf": async (files, options) => {
+    const file = files[0];
+    const language = options.language || "eng";
+    // Validate language code
+    const allowedLangs = ["eng", "ara", "spa", "fra", "deu", "chi_sim"];
+    if (!allowedLangs.includes(language)) throw new Error("Unsupported language");
+
+    const detectedMime = detectMimeType(file.path);
+    const isImage = detectedMime && detectedMime.startsWith("image/");
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "ocr-"));
+
+    if (isImage) {
+      // Direct OCR on image
+      const outBase = path.join(outDir, "output");
+      await exec("tesseract", [file.path, outBase, "-l", language, "pdf"]);
+      return outBase + ".pdf";
+    } else {
+      // Convert PDF pages to images, then OCR
+      const imgPrefix = path.join(outDir, "page");
+      await exec("pdftoppm", ["-jpeg", "-r", "300", file.path, imgPrefix]);
+
+      const pageImages = fs.readdirSync(outDir)
+        .filter(f => f.startsWith("page") && f.endsWith(".jpg"))
+        .sort();
+
+      if (pageImages.length === 0) throw new Error("Failed to extract pages");
+      if (pageImages.length > MAX_PDF_PAGES) throw new Error("PDF exceeds maximum page limit");
+
+      // OCR each page
+      const ocrPdfs = [];
+      for (const img of pageImages) {
+        const imgPath = path.join(outDir, img);
+        const ocrBase = imgPath.replace(".jpg", "_ocr");
+        await exec("tesseract", [imgPath, ocrBase, "-l", language, "pdf"]);
+        ocrPdfs.push(ocrBase + ".pdf");
+      }
+
+      // Merge OCR'd pages
+      if (ocrPdfs.length === 1) return ocrPdfs[0];
+      const outPath = path.join(outDir, "ocr_result.pdf");
+      const mergeArgs = ["--empty", "--pages", ...ocrPdfs, "--", outPath];
+      await exec("qpdf", mergeArgs);
+      return outPath;
+    }
+  },
+
+  "repair-pdf": async (files, options) => {
+    const file = files[0];
+    const outPath = path.join(os.tmpdir(), `repair_${Date.now()}.pdf`);
+    // qpdf attempts to repair and write a clean version
+    await exec("qpdf", ["--replace-input", file.path]);
+    // Copy repaired file to output
+    fs.copyFileSync(file.path, outPath);
+    return outPath;
+  },
+
+  "pdf-to-jpg": async (files, options) => {
+    const file = files[0];
+    const dpi = options.dpi || "150";
+    // Validate DPI
+    if (!["72", "150", "300"].includes(dpi)) throw new Error("Invalid DPI");
+
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "pdfjpg-"));
+    const imgPrefix = path.join(outDir, "page");
+    await exec("pdftoppm", ["-jpeg", "-r", dpi, file.path, imgPrefix]);
+
+    const images = fs.readdirSync(outDir)
+      .filter(f => f.endsWith(".jpg"))
+      .sort();
+
+    if (images.length === 0) throw new Error("Failed to convert pages to images");
+
+    // If single page, return the image directly
+    if (images.length === 1) return path.join(outDir, images[0]);
+
+    // Multiple pages: zip them
+    const zipPath = path.join(os.tmpdir(), `pdf_images_${Date.now()}.zip`);
+    await exec("7z", ["a", zipPath, `${outDir}/*.jpg`, "-y"]);
+    return zipPath;
+  },
+
+  "jpg-to-pdf": async (files, options) => {
+    const outPath = path.join(os.tmpdir(), `images_${Date.now()}.pdf`);
+    const inputPaths = files.map(f => f.path);
+    await exec("convert", [
+      "-limit", "memory", "256MiB",
+      "-limit", "map", "512MiB",
+      "-limit", "disk", "200MiB",
+      "-limit", "time", "60",
+      ...inputPaths, outPath,
+    ]);
+    return outPath;
+  },
+
+  "pdf-to-pdfa": async (files, options) => {
+    const file = files[0];
+    const outPath = path.join(os.tmpdir(), `pdfa_${Date.now()}.pdf`);
+    await exec("gs", [
+      "-dPDFA=2", "-dBATCH", "-dNOPAUSE", "-dQUIET",
+      "-sColorConversionStrategy=UseDeviceIndependentColor",
+      "-sDEVICE=pdfwrite",
+      "-dPDFACompatibilityPolicy=1",
+      `-sOutputFile=${outPath}`,
+      file.path,
+    ]);
+    return outPath;
+  },
+
+  // Word/PPT/Excel to PDF and PDF to Word/PPT/Excel via LibreOffice
+  "pdf-to-word": libreoffice("docx"),
+  "pdf-to-powerpoint": libreoffice("pptx"),
+  "pdf-to-excel": libreoffice("xlsx"),
+  "word-to-pdf": libreoffice("pdf"),
+  "powerpoint-to-pdf": libreoffice("pdf"),
+  "excel-to-pdf": libreoffice("pdf"),
+  "html-to-pdf": libreoffice("pdf"),
+};
+
+// Wrap libreoffice handlers for pdf-tool endpoint (takes files array)
+for (const key of ["pdf-to-word", "pdf-to-powerpoint", "pdf-to-excel", "word-to-pdf", "powerpoint-to-pdf", "excel-to-pdf", "html-to-pdf"]) {
+  const original = pdfToolHandlers[key];
+  pdfToolHandlers[key] = async (files, options) => {
+    return original(files[0].path);
+  };
 }
 
 // ============ TEMP FILE CLEANUP ============
@@ -381,14 +652,32 @@ function cleanup(...paths) {
   }
 }
 
-// Periodic temp file cleanup (every 30 minutes)
+function getDirSize(dir) {
+  let total = 0;
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) total += getDirSize(fullPath);
+      else total += fs.statSync(fullPath).size;
+    }
+  } catch {}
+  return total;
+}
+
+// Periodic temp file cleanup
 setInterval(() => {
   const tmpDir = os.tmpdir();
   try {
     const entries = fs.readdirSync(tmpDir);
     const now = Date.now();
     for (const entry of entries) {
-      if (entry.startsWith("lo-") || entry.startsWith("arc-") || entry.startsWith("upload_")) {
+      if (entry.startsWith("lo-") || entry.startsWith("arc-") || entry.startsWith("ocr-") ||
+          entry.startsWith("pdfjpg-") || entry.startsWith("merge_") || entry.startsWith("split_") ||
+          entry.startsWith("compress_") || entry.startsWith("rotate_") || entry.startsWith("protect_") ||
+          entry.startsWith("unlock_") || entry.startsWith("watermark_") || entry.startsWith("repair_") ||
+          entry.startsWith("pdfa_") || entry.startsWith("images_") || entry.startsWith("pdf_images_") ||
+          entry.startsWith("wm_") || entry.startsWith("upload_")) {
         const fullPath = path.join(tmpDir, entry);
         try {
           const stat = fs.statSync(fullPath);
@@ -402,10 +691,9 @@ setInterval(() => {
   } catch {}
 }, 30 * 60 * 1000);
 
-// ============ MAIN ENDPOINT ============
+// ============ MAIN CONVERT ENDPOINT ============
 
 app.post("/convert", upload.single("file"), async (req, res) => {
-  // Concurrency check
   if (activeJobs >= MAX_CONCURRENT_JOBS) {
     if (req.file) cleanup(req.file.path);
     return res.status(429).json({ error: "Server busy. Please try again later." });
@@ -419,20 +707,17 @@ app.post("/convert", upload.single("file"), async (req, res) => {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
-  // Validate format strings (alphanumeric only)
   const formatRegex = /^[a-z0-9]{1,10}$/;
   if (!formatRegex.test(sourceFormat.toLowerCase()) || !formatRegex.test(targetFormat.toLowerCase())) {
     cleanup(file.path);
     return res.status(400).json({ error: "Invalid format" });
   }
 
-  // Check blocked extensions
   if (hasBlockedExtension(file.originalname)) {
     cleanup(file.path);
     return res.status(400).json({ error: "File type not allowed" });
   }
 
-  // MIME type validation via magic bytes
   const detectedMime = detectMimeType(file.path);
   if (!detectedMime || !validateMimeType(detectedMime, sourceFormat.toLowerCase())) {
     cleanup(file.path);
@@ -451,7 +736,6 @@ app.post("/convert", upload.single("file"), async (req, res) => {
   const cleanupPaths = [];
 
   try {
-    // Sanitize and rename input
     const safeName = sanitizeFilename(file.originalname);
     const inputPath = file.path + `.${sourceFormat.toLowerCase()}`;
     fs.renameSync(file.path, inputPath);
@@ -467,7 +751,6 @@ app.post("/convert", upload.single("file"), async (req, res) => {
     });
   } catch (err) {
     cleanup(file.path, ...cleanupPaths);
-    // Never expose internal error details
     console.error("Conversion error:", err.message);
     res.status(500).json({ error: "Conversion failed. Please try again." });
   } finally {
@@ -475,12 +758,111 @@ app.post("/convert", upload.single("file"), async (req, res) => {
   }
 });
 
-// Catch-all for unknown routes
+// ============ PDF TOOL ENDPOINT ============
+
+app.post("/pdf-tool", multiUpload.array("files", 10), async (req, res) => {
+  if (activeJobs >= MAX_CONCURRENT_JOBS) {
+    if (req.files) req.files.forEach(f => cleanup(f.path));
+    return res.status(429).json({ error: "Server busy. Please try again later." });
+  }
+
+  const { tool } = req.body;
+  const files = req.files || [];
+  let options = {};
+
+  try {
+    options = JSON.parse(req.body.options || "{}");
+  } catch {
+    if (files.length) files.forEach(f => cleanup(f.path));
+    return res.status(400).json({ error: "Invalid options" });
+  }
+
+  if (!tool || files.length === 0) {
+    if (files.length) files.forEach(f => cleanup(f.path));
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  // Validate tool name
+  if (!/^[a-z0-9-]{1,30}$/.test(tool)) {
+    files.forEach(f => cleanup(f.path));
+    return res.status(400).json({ error: "Invalid tool" });
+  }
+
+  const handler = pdfToolHandlers[tool];
+  if (!handler) {
+    files.forEach(f => cleanup(f.path));
+    return res.status(400).json({ error: "Unsupported tool" });
+  }
+
+  // Validate files
+  for (const file of files) {
+    if (hasBlockedExtension(file.originalname)) {
+      files.forEach(f => cleanup(f.path));
+      return res.status(400).json({ error: "File type not allowed" });
+    }
+
+    const detectedMime = detectMimeType(file.path);
+    // Most PDF tools require PDF input, some accept images
+    const imageTools = ["jpg-to-pdf", "ocr-pdf"];
+    if (imageTools.includes(tool)) {
+      if (!validatePdfMime(detectedMime) && !validateImageMime(detectedMime)) {
+        files.forEach(f => cleanup(f.path));
+        return res.status(400).json({ error: "Invalid file type" });
+      }
+    } else {
+      if (!validatePdfMime(detectedMime) && !validateImageMime(detectedMime) && 
+          // Allow document formats for conversion tools
+          !["word-to-pdf", "powerpoint-to-pdf", "excel-to-pdf", "html-to-pdf"].includes(tool)) {
+        files.forEach(f => cleanup(f.path));
+        return res.status(400).json({ error: "Invalid file type. PDF expected." });
+      }
+    }
+
+    // Check PDF page count for PDF files
+    if (validatePdfMime(detectedMime)) {
+      const pageCount = getPdfPageCount(file.path);
+      if (pageCount > MAX_PDF_PAGES) {
+        files.forEach(f => cleanup(f.path));
+        return res.status(400).json({ error: `PDF exceeds maximum of ${MAX_PDF_PAGES} pages` });
+      }
+    }
+
+    // Rename file with proper extension for tools that need it
+    const ext = path.extname(file.originalname).toLowerCase() || ".pdf";
+    const newPath = file.path + ext;
+    fs.renameSync(file.path, newPath);
+    file.path = newPath;
+  }
+
+  activeJobs++;
+  const cleanupPaths = files.map(f => f.path);
+
+  try {
+    const outputPath = await handler(files, options);
+    cleanupPaths.push(outputPath);
+
+    const safeName = sanitizeFilename(files[0].originalname);
+    const ext = path.extname(outputPath);
+    const outFilename = safeName.replace(/\.[^.]+$/, `_${tool}${ext}`);
+
+    res.setHeader("Content-Disposition", `attachment; filename="${outFilename}"`);
+    res.sendFile(path.resolve(outputPath), () => {
+      cleanup(...cleanupPaths);
+    });
+  } catch (err) {
+    cleanup(...cleanupPaths);
+    console.error("PDF tool error:", err.message);
+    res.status(500).json({ error: "Processing failed. Please try again." });
+  } finally {
+    activeJobs--;
+  }
+});
+
+// Catch-all
 app.use((req, res) => {
   res.status(404).json({ error: "Not found" });
 });
 
-// Global error handler - never expose internals
 app.use((err, req, res, next) => {
   console.error("Unhandled error:", err.message);
   res.status(500).json({ error: "Internal server error" });
