@@ -13,7 +13,7 @@ import { useNavigate } from "react-router-dom";
 const features = [
   { icon: Zap, title: "Lightning Fast", desc: "Convert files in seconds with our optimized processing engine." },
   { icon: Shield, title: "Secure & Private", desc: "Files are encrypted and auto-deleted after 24 hours." },
-  { icon: FileType, title: "40+ Formats", desc: "Documents, images, videos, audio, data, and archives." },
+  { icon: FileType, title: "60+ Formats", desc: "Documents, images, videos, audio, data, archives, and PDF tools." },
   { icon: Upload, title: "100MB Uploads", desc: "Upload files up to 100MB with drag-and-drop support." },
 ];
 

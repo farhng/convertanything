@@ -28,7 +28,7 @@ const Footer = () => (
           <h4 className="font-display font-semibold text-foreground mb-3">Categories</h4>
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li><Link to="/tools" className="hover:text-primary transition-colors">All Tools</Link></li>
-            <li><Link to="/tools" className="hover:text-primary transition-colors">Document Converters</Link></li>
+            <li><Link to="/pdf-tools" className="hover:text-primary transition-colors">PDF Tools</Link></li>
             <li><Link to="/tools" className="hover:text-primary transition-colors">Image Converters</Link></li>
             <li><Link to="/tools" className="hover:text-primary transition-colors">Video Converters</Link></li>
           </ul>
