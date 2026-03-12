@@ -146,6 +146,32 @@ const HomePage = () => {
         </div>
       </section>
 
+      {/* Video Download Tools */}
+      <section className="container mx-auto px-4 py-14">
+        <div className="mb-8 text-center">
+          <h2 className="font-display text-2xl font-bold text-foreground md:text-3xl">Video Download Tools</h2>
+          <p className="mt-2 text-muted-foreground">Download videos and extract audio from popular platforms</p>
+        </div>
+        <div className="mx-auto grid max-w-3xl gap-3 grid-cols-2 lg:grid-cols-4">
+          {videoDownloadTools.map(t => (
+            <Link
+              key={t.slug}
+              to={`/download/${t.slug}`}
+              className="group flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-4 shadow-card transition-all hover:shadow-card-hover hover:border-primary/20 text-center"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-converter-video/10">
+                {t.type === "audio" ? (
+                  <Music className="h-5 w-5 text-converter-video" />
+                ) : (
+                  <Video className="h-5 w-5 text-converter-video" />
+                )}
+              </div>
+              <span className="text-xs font-semibold text-foreground">{t.shortName}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {/* Features */}
       <section className="border-y border-border bg-secondary/30">
         <div className="container mx-auto px-4 py-14">
