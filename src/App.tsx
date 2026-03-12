@@ -9,6 +9,7 @@ import ConverterPage from "./pages/ConverterPage";
 import PricingPage from "./pages/PricingPage";
 import PdfToolsPage from "./pages/PdfToolsPage";
 import PdfToolPage from "./pages/PdfToolPage";
+import VideoDownloadPage from "./pages/VideoDownloadPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
