@@ -27,6 +27,7 @@ const App = () => (
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/pdf-tools" element={<PdfToolsPage />} />
           <Route path="/pdf/:slug" element={<PdfToolPage />} />
+          <Route path="/download/:slug" element={<VideoDownloadPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
