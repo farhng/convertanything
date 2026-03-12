@@ -170,6 +170,13 @@ serve(async (req) => {
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
+    const contentType = req.headers.get("content-type") || "";
+
+    // Handle JSON requests (video download tools)
+    if (contentType.includes("application/json")) {
+      return await handleVideoRequest(req, supabase, corsHeaders);
+    }
+
     const formData = await req.formData();
 
     // Check if this is a PDF tool request
