@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ArrowRight, Upload, Shield, Zap, FileType, Sparkles } from "lucide-react";
+import { ArrowRight, Upload, Shield, Zap, FileType, Sparkles, Music, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import FileUploadZone from "@/components/FileUploadZone";
 import TrustBar from "@/components/TrustBar";
@@ -9,6 +9,7 @@ import ConverterCard from "@/components/ConverterCard";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { converters, popularConverters, categoryLabels, type ConverterCategory } from "@/data/converters";
+import { videoDownloadTools } from "@/data/videoDownloadTools";
 import { useState } from "react";
 import { AnimatePresence } from "framer-motion";
 
