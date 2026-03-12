@@ -536,3 +536,145 @@ async function handlePdfTool(
     { headers: { ...corsHeaders, "Content-Type": "application/json" } }
   );
 }
+
+// ============ VIDEO DOWNLOAD HANDLER ============
+
+const ALLOWED_VIDEO_TOOL_IDS = new Set([
+  "youtube-to-mp3",
+  "download-instagram-reels",
+  "download-tiktok-video",
+  "download-youtube-shorts",
+]);
+
+async function handleVideoRequest(
+  req: Request,
+  supabase: any,
+  corsHeaders: Record<string, string>
+) {
+  const body = await req.json();
+  const { action, url, toolId, quality, sessionId } = body;
+
+  if (!action || !url || !toolId) {
+    return new Response(
+      JSON.stringify({ error: "Missing required fields" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  if (!ALLOWED_VIDEO_TOOL_IDS.has(toolId)) {
+    return new Response(
+      JSON.stringify({ error: "Unsupported tool" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  // Basic URL validation
+  try {
+    const parsed = new URL(url);
+    if (!["http:", "https:"].includes(parsed.protocol)) throw new Error();
+  } catch {
+    return new Response(
+      JSON.stringify({ error: "Invalid URL" }),
+      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  const workerUrl = Deno.env.get("CONVERSION_WORKER_URL");
+  const workerKey = Deno.env.get("CONVERSION_WORKER_KEY");
+
+  if (!workerUrl) {
+    return new Response(
+      JSON.stringify({ error: "Video processing service temporarily unavailable" }),
+      { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  const workerHeaders: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (workerKey) workerHeaders["x-api-key"] = workerKey;
+
+  if (action === "video-info") {
+    const workerResponse = await fetch(`${workerUrl}/video-info`, {
+      method: "POST",
+      headers: workerHeaders,
+      body: JSON.stringify({ url, toolId }),
+    });
+
+    const data = await workerResponse.json();
+    return new Response(JSON.stringify(data), {
+      status: workerResponse.ok ? 200 : workerResponse.status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  if (action === "video-download") {
+    if (!sessionId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) {
+      return new Response(
+        JSON.stringify({ error: "Invalid session" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const workerResponse = await fetch(`${workerUrl}/video-download`, {
+      method: "POST",
+      headers: workerHeaders,
+      body: JSON.stringify({ url, toolId, quality: quality || "best" }),
+    });
+
+    if (!workerResponse.ok) {
+      const errData = await workerResponse.json().catch(() => ({ error: "Download failed" }));
+      return new Response(JSON.stringify(errData), {
+        status: workerResponse.status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const resultBytes = new Uint8Array(await workerResponse.arrayBuffer());
+    const isAudio = toolId === "youtube-to-mp3";
+    const ext = isAudio ? "mp3" : "mp4";
+    const contentDisposition = workerResponse.headers.get("content-disposition") || "";
+    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+    const resultFilename = filenameMatch?.[1] || `download.${ext}`;
+
+    const resultPath = `results/${sessionId}/${Date.now()}_${resultFilename}`;
+    const { error: uploadError } = await supabase.storage
+      .from("conversions")
+      .upload(resultPath, resultBytes, {
+        contentType: isAudio ? "audio/mpeg" : "video/mp4",
+        upsert: true,
+      });
+
+    if (uploadError) {
+      return new Response(
+        JSON.stringify({ error: "Failed to save file" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const { data: signedData, error: signedError } = await supabase.storage
+      .from("conversions")
+      .createSignedUrl(resultPath, SIGNED_URL_EXPIRY);
+
+    if (signedError) {
+      return new Response(
+        JSON.stringify({ error: "Failed to generate download link" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        downloadUrl: signedData.signedUrl,
+        filename: resultFilename,
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+  return new Response(
+    JSON.stringify({ error: "Unknown action" }),
+    { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+  );
+}
