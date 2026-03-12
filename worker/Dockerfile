@@ -2,7 +2,7 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install all conversion engines + PDF tools
+# Install all conversion engines + PDF tools + yt-dlp
 RUN apt-get update && apt-get install -y \
   ffmpeg \
   imagemagick \
@@ -21,8 +21,11 @@ RUN apt-get update && apt-get install -y \
   tesseract-ocr-fra \
   tesseract-ocr-deu \
   tesseract-ocr-chi-sim \
+  python3 \
+  python3-pip \
   && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
   && apt-get install -y nodejs \
+  && pip3 install --break-system-packages yt-dlp \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Harden ImageMagick policy.xml

@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 const navLinks = [
   { label: "Tools", href: "/tools" },
   { label: "PDF Tools", href: "/pdf-tools" },
+  { label: "Video Download", href: "/download/youtube-to-mp3" },
   { label: "Pricing", href: "/pricing" },
 ];
 

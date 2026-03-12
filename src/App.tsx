@@ -9,6 +9,7 @@ import ConverterPage from "./pages/ConverterPage";
 import PricingPage from "./pages/PricingPage";
 import PdfToolsPage from "./pages/PdfToolsPage";
 import PdfToolPage from "./pages/PdfToolPage";
+import VideoDownloadPage from "./pages/VideoDownloadPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,6 +27,7 @@ const App = () => (
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/pdf-tools" element={<PdfToolsPage />} />
           <Route path="/pdf/:slug" element={<PdfToolPage />} />
+          <Route path="/download/:slug" element={<VideoDownloadPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

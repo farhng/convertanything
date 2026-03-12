@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ArrowRight, Upload, Shield, Zap, FileType, Sparkles } from "lucide-react";
+import { ArrowRight, Upload, Shield, Zap, FileType, Sparkles, Music, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import FileUploadZone from "@/components/FileUploadZone";
 import TrustBar from "@/components/TrustBar";
@@ -9,6 +9,7 @@ import ConverterCard from "@/components/ConverterCard";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { converters, popularConverters, categoryLabels, type ConverterCategory } from "@/data/converters";
+import { videoDownloadTools } from "@/data/videoDownloadTools";
 import { useState } from "react";
 import { AnimatePresence } from "framer-motion";
 
@@ -142,6 +143,32 @@ const HomePage = () => {
               View All Converters <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           </Link>
+        </div>
+      </section>
+
+      {/* Video Download Tools */}
+      <section className="container mx-auto px-4 py-14">
+        <div className="mb-8 text-center">
+          <h2 className="font-display text-2xl font-bold text-foreground md:text-3xl">Video Download Tools</h2>
+          <p className="mt-2 text-muted-foreground">Download videos and extract audio from popular platforms</p>
+        </div>
+        <div className="mx-auto grid max-w-3xl gap-3 grid-cols-2 lg:grid-cols-4">
+          {videoDownloadTools.map(t => (
+            <Link
+              key={t.slug}
+              to={`/download/${t.slug}`}
+              className="group flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-4 shadow-card transition-all hover:shadow-card-hover hover:border-primary/20 text-center"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-converter-video/10">
+                {t.type === "audio" ? (
+                  <Music className="h-5 w-5 text-converter-video" />
+                ) : (
+                  <Video className="h-5 w-5 text-converter-video" />
+                )}
+              </div>
+              <span className="text-xs font-semibold text-foreground">{t.shortName}</span>
+            </Link>
+          ))}
         </div>
       </section>
 

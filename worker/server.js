@@ -858,6 +858,178 @@ app.post("/pdf-tool", multiUpload.array("files", 10), async (req, res) => {
   }
 });
 
+// ============ VIDEO DOWNLOAD CONFIGURATION ============
+
+const MAX_VIDEO_DURATION_YOUTUBE = 30 * 60; // 30 minutes
+const MAX_VIDEO_DURATION_SHORT = 5 * 60; // 5 minutes
+
+const ALLOWED_VIDEO_DOMAINS = [
+  "youtube.com", "www.youtube.com", "youtu.be", "m.youtube.com",
+  "instagram.com", "www.instagram.com",
+  "tiktok.com", "www.tiktok.com", "vm.tiktok.com",
+];
+
+function validateVideoUrl(url, toolId) {
+  let parsed;
+  try { parsed = new URL(url); } catch { return "Invalid URL"; }
+  
+  const hostname = parsed.hostname.toLowerCase();
+  if (!ALLOWED_VIDEO_DOMAINS.some(d => hostname === d || hostname.endsWith("." + d))) {
+    return "Unsupported platform";
+  }
+
+  // Reject playlists
+  if (parsed.searchParams.has("list")) return "Playlists are not supported. Please use a single video URL.";
+  
+  // Platform-specific validation
+  if (toolId === "youtube-to-mp3") {
+    if (!hostname.includes("youtube.com") && !hostname.includes("youtu.be")) return "Please enter a YouTube URL";
+    if (parsed.pathname.includes("/shorts/")) return "Use the YouTube Shorts downloader for Shorts videos";
+    if (parsed.pathname === "/live" || parsed.searchParams.has("live")) return "Live streams are not supported";
+  } else if (toolId === "download-youtube-shorts") {
+    if (!parsed.pathname.includes("/shorts/")) return "Please enter a YouTube Shorts URL";
+  } else if (toolId === "download-instagram-reels") {
+    if (!hostname.includes("instagram.com")) return "Please enter an Instagram URL";
+  } else if (toolId === "download-tiktok-video") {
+    if (!hostname.includes("tiktok.com")) return "Please enter a TikTok URL";
+  }
+
+  return null;
+}
+
+// ============ VIDEO INFO ENDPOINT ============
+
+app.post("/video-info", express.json(), async (req, res) => {
+  const { url, toolId } = req.body;
+  if (!url || !toolId) return res.status(400).json({ error: "Missing required fields" });
+  
+  const urlError = validateVideoUrl(url, toolId);
+  if (urlError) return res.status(400).json({ error: urlError });
+
+  try {
+    const result = execFileSync("yt-dlp", [
+      "--dump-json",
+      "--no-playlist",
+      "--no-download",
+      url,
+    ], { timeout: 15000, encoding: "utf8", maxBuffer: 5 * 1024 * 1024 });
+
+    const info = JSON.parse(result);
+    const maxDuration = toolId === "youtube-to-mp3" ? MAX_VIDEO_DURATION_YOUTUBE : MAX_VIDEO_DURATION_SHORT;
+    
+    if (info.duration && info.duration > maxDuration) {
+      return res.status(400).json({ 
+        error: `Video is too long (${Math.ceil(info.duration / 60)} min). Maximum: ${Math.ceil(maxDuration / 60)} minutes.` 
+      });
+    }
+
+    if (info.is_live) {
+      return res.status(400).json({ error: "Live streams are not supported" });
+    }
+
+    res.json({
+      title: (info.title || "Untitled").substring(0, 200),
+      duration: Math.round(info.duration || 0),
+      thumbnail: info.thumbnail || "",
+    });
+  } catch (err) {
+    console.error("Video info error:", err.message);
+    res.status(500).json({ error: "Could not fetch video information. Please check the URL." });
+  }
+});
+
+// ============ VIDEO DOWNLOAD ENDPOINT ============
+
+app.post("/video-download", express.json(), async (req, res) => {
+  if (activeJobs >= MAX_CONCURRENT_JOBS) {
+    return res.status(429).json({ error: "Server busy. Please try again later." });
+  }
+
+  const { url, toolId, quality } = req.body;
+  if (!url || !toolId) return res.status(400).json({ error: "Missing required fields" });
+
+  const urlError = validateVideoUrl(url, toolId);
+  if (urlError) return res.status(400).json({ error: urlError });
+
+  // Validate quality
+  const allowedQualities = ["128", "192", "320", "best", "720", "480"];
+  const safeQuality = allowedQualities.includes(quality) ? quality : "best";
+
+  activeJobs++;
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "vdl-"));
+  
+  try {
+    let outPath;
+    
+    if (toolId === "youtube-to-mp3") {
+      // Extract audio as MP3
+      const bitrate = ["128", "192", "320"].includes(safeQuality) ? safeQuality : "192";
+      outPath = path.join(outDir, "audio.mp3");
+      
+      await exec("yt-dlp", [
+        "--no-playlist",
+        "--extract-audio",
+        "--audio-format", "mp3",
+        "--audio-quality", `${bitrate}K`,
+        "--max-filesize", "100m",
+        "--socket-timeout", "30",
+        "-o", outPath,
+        url,
+      ]);
+
+      // Verify the output exists (yt-dlp may change extension)
+      if (!fs.existsSync(outPath)) {
+        const files = fs.readdirSync(outDir).filter(f => f.endsWith(".mp3"));
+        if (files.length > 0) outPath = path.join(outDir, files[0]);
+        else throw new Error("Audio extraction failed");
+      }
+    } else {
+      // Download video as MP4
+      let formatSpec = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best";
+      if (safeQuality === "720") formatSpec = "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best";
+      if (safeQuality === "480") formatSpec = "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best";
+      
+      outPath = path.join(outDir, "video.mp4");
+
+      await exec("yt-dlp", [
+        "--no-playlist",
+        "-f", formatSpec,
+        "--merge-output-format", "mp4",
+        "--max-filesize", "100m",
+        "--socket-timeout", "30",
+        "-o", outPath,
+        url,
+      ]);
+
+      if (!fs.existsSync(outPath)) {
+        const files = fs.readdirSync(outDir).filter(f => f.endsWith(".mp4"));
+        if (files.length > 0) outPath = path.join(outDir, files[0]);
+        else throw new Error("Video download failed");
+      }
+    }
+
+    // Check file size
+    const stat = fs.statSync(outPath);
+    if (stat.size > MAX_FILE_SIZE) {
+      cleanup(outDir);
+      return res.status(400).json({ error: "Output file exceeds 100MB limit" });
+    }
+
+    const ext = path.extname(outPath);
+    const outFilename = `download${ext}`;
+    res.setHeader("Content-Disposition", `attachment; filename="${outFilename}"`);
+    res.sendFile(path.resolve(outPath), () => {
+      cleanupDir(outDir);
+    });
+  } catch (err) {
+    cleanupDir(outDir);
+    console.error("Video download error:", err.message);
+    res.status(500).json({ error: "Download failed. The video may be unavailable or restricted." });
+  } finally {
+    activeJobs--;
+  }
+});
+
 // Catch-all
 app.use((req, res) => {
   res.status(404).json({ error: "Not found" });
