@@ -1,11 +1,12 @@
 import { useParams, Link } from "react-router-dom";
-import { useState } from "react";
-import { ArrowRight, Check, Download, Loader2, ArrowLeft, AlertCircle } from "lucide-react";
+import { useState, useEffect } from "react";
+import { ArrowRight, Check, Download, Loader2, ArrowLeft, AlertCircle, XCircle, RotateCcw, Clock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import FileUploadZone from "@/components/FileUploadZone";
+import TrustBar from "@/components/TrustBar";
 import ConverterCard from "@/components/ConverterCard";
 import { getConverterBySlug, converters } from "@/data/converters";
 import { useFileConversion } from "@/hooks/useFileConversion";
@@ -15,6 +16,16 @@ const ConverterPage = () => {
   const converter = getConverterBySlug(slug || "");
   const [file, setFile] = useState<File | null>(null);
   const { status, progress, result, error, convert, reset } = useFileConversion();
+  const [elapsed, setElapsed] = useState(0);
+
+  // Timer for processing state
+  useEffect(() => {
+    if (status === "uploading" || status === "processing") {
+      setElapsed(0);
+      const timer = setInterval(() => setElapsed(e => e + 1), 1000);
+      return () => clearInterval(timer);
+    }
+  }, [status]);
 
   if (!converter) {
     return (
@@ -39,6 +50,10 @@ const ConverterPage = () => {
     reset();
   };
 
+  const handleCancel = () => {
+    reset();
+  };
+
   const handleDownload = () => {
     if (result?.downloadUrl) {
       const a = document.createElement("a");
@@ -55,29 +70,31 @@ const ConverterPage = () => {
   const faqs = [
     { q: `How do I convert ${converter.from} to ${converter.to}?`, a: `Upload your ${converter.from} file, click "Convert", and download the ${converter.to} result. It's that simple.` },
     { q: `Is it free to convert ${converter.from} to ${converter.to}?`, a: "Yes, our basic conversion is completely free with no registration required." },
-    { q: "Is my file secure?", a: "All files are encrypted during transfer and automatically deleted after 24 hours." },
-    { q: "What is the maximum file size?", a: "Free users can upload files up to 100MB." },
+    { q: "Is my file secure?", a: "All files are encrypted during transfer via SSL and automatically deleted after 1 hour." },
+    { q: "What is the maximum file size?", a: "You can upload files up to 100MB." },
   ];
 
   const isProcessing = status === "uploading" || status === "processing";
+  const estimatedTotal = Math.max(30, Math.ceil((file?.size || 0) / (1024 * 1024) * 2));
+  const timeRemaining = Math.max(0, estimatedTotal - elapsed);
 
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
 
-      <div className="container mx-auto px-4 py-12">
+      <div className="container mx-auto px-4 py-10 md:py-12">
         <div className="mx-auto max-w-2xl">
-          <Link to="/tools" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary mb-6">
+          <Link to="/tools" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-primary mb-5 transition-colors">
             <ArrowLeft className="h-3.5 w-3.5" /> All Tools
           </Link>
 
-          <h1 className="font-display text-3xl font-bold text-foreground md:text-4xl">
+          <h1 className="font-display text-2xl font-bold text-foreground sm:text-3xl md:text-4xl">
             {converter.from} to {converter.to} Converter
           </h1>
-          <p className="mt-3 text-muted-foreground">{converter.description}</p>
+          <p className="mt-2 text-muted-foreground text-sm sm:text-base">{converter.description}</p>
 
           {/* Converter UI */}
-          <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-card">
+          <div className="mt-6 rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-card">
             <AnimatePresence mode="wait">
               {status === "idle" && (
                 <motion.div key="upload" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -86,6 +103,7 @@ const ConverterPage = () => {
                     selectedFile={file}
                     onClear={() => setFile(null)}
                     acceptedFormats={`.${converter.from.toLowerCase()}`}
+                    compact
                   />
                   {file && (
                     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4">
@@ -98,57 +116,102 @@ const ConverterPage = () => {
               )}
 
               {isProcessing && (
-                <motion.div key="converting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="py-10 text-center">
-                  <Loader2 className="mx-auto h-10 w-10 animate-spin text-primary" />
-                  <p className="mt-4 font-semibold text-foreground">
-                    {status === "uploading" ? "Uploading your file..." : "Converting your file..."}
-                  </p>
-                  <div className="mx-auto mt-4 h-2 max-w-xs overflow-hidden rounded-full bg-secondary">
-                    <motion.div
-                      className="h-full gradient-bg rounded-full"
-                      animate={{ width: `${Math.min(progress, 100)}%` }}
-                      transition={{ duration: 0.3 }}
-                    />
+                <motion.div key="converting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="py-8 sm:py-10">
+                  <div className="flex flex-col items-center text-center">
+                    {/* Animated spinner */}
+                    <div className="relative">
+                      <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <span className="text-[10px] font-bold text-primary">{Math.min(Math.round(progress), 99)}%</span>
+                      </div>
+                    </div>
+
+                    <p className="mt-4 font-semibold text-foreground text-sm sm:text-base">
+                      {status === "uploading" ? "Uploading your file..." : "Converting your file..."}
+                    </p>
+
+                    {/* Progress bar */}
+                    <div className="mt-4 w-full max-w-sm">
+                      <div className="h-2 overflow-hidden rounded-full bg-secondary">
+                        <motion.div
+                          className="h-full gradient-bg rounded-full"
+                          animate={{ width: `${Math.min(progress, 100)}%` }}
+                          transition={{ duration: 0.3 }}
+                        />
+                      </div>
+                      <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+                        <div className="flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          ~{timeRemaining}s remaining
+                        </div>
+                        <span>{Math.min(Math.round(progress), 99)}%</span>
+                      </div>
+                    </div>
+
+                    {/* Cancel button */}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="mt-4 text-muted-foreground hover:text-destructive"
+                      onClick={handleCancel}
+                    >
+                      <XCircle className="mr-1.5 h-3.5 w-3.5" /> Cancel
+                    </Button>
                   </div>
-                  <p className="mt-2 text-sm text-muted-foreground">{Math.min(Math.round(progress), 100)}%</p>
                 </motion.div>
               )}
 
               {status === "completed" && result && (
-                <motion.div key="done" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="py-10 text-center">
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent/10">
-                    <Check className="h-8 w-8 text-accent" />
+                <motion.div key="done" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="py-8 sm:py-10 text-center">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-accent/10">
+                    <Check className="h-7 w-7 text-accent" />
                   </div>
-                  <p className="mt-4 font-display text-xl font-bold text-foreground">Conversion Complete!</p>
+                  <p className="mt-4 font-display text-lg font-bold text-foreground sm:text-xl">Conversion Complete!</p>
                   <p className="mt-1 text-sm text-muted-foreground">Your {converter.to} file is ready to download.</p>
-                  <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+                  <div className="mt-5 flex flex-col items-center gap-2.5 sm:flex-row sm:justify-center">
                     <Button variant="hero" size="lg" onClick={handleDownload}>
                       <Download className="mr-2 h-4 w-4" /> Download {converter.to}
                     </Button>
-                    <Button variant="outline" onClick={handleReset}>Convert Another File</Button>
+                    <Button variant="outline" onClick={handleReset}>
+                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Convert Another
+                    </Button>
                   </div>
                 </motion.div>
               )}
 
               {status === "failed" && (
-                <motion.div key="error" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="py-10 text-center">
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">
-                    <AlertCircle className="h-8 w-8 text-destructive" />
+                <motion.div key="error" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="py-8 sm:py-10 text-center">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10">
+                    <AlertCircle className="h-7 w-7 text-destructive" />
                   </div>
-                  <p className="mt-4 font-display text-xl font-bold text-foreground">Conversion Failed</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{error || "Something went wrong. Please try again."}</p>
-                  <Button variant="outline" className="mt-6" onClick={handleReset}>Try Again</Button>
+                  <p className="mt-4 font-display text-lg font-bold text-foreground sm:text-xl">Conversion Failed</p>
+                  <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+                    {error || "Something went wrong. Please check your file and try again."}
+                  </p>
+                  <div className="mt-5 flex flex-col items-center gap-2.5 sm:flex-row sm:justify-center">
+                    <Button variant="hero" onClick={handleReset}>
+                      <RotateCcw className="mr-1.5 h-4 w-4" /> Try Again
+                    </Button>
+                    <Link to="/tools">
+                      <Button variant="outline">Browse Other Tools</Button>
+                    </Link>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
+          {/* Trust Bar */}
+          <div className="mt-4">
+            <TrustBar />
+          </div>
+
           {/* Instructions */}
           <div className="mt-10">
-            <h2 className="font-display text-xl font-bold text-foreground">How to Convert {converter.from} to {converter.to}</h2>
+            <h2 className="font-display text-lg font-bold text-foreground sm:text-xl">How to Convert {converter.from} to {converter.to}</h2>
             <ol className="mt-4 space-y-3">
               {[
-                `Upload your ${converter.from} file using drag-and-drop or click to browse.`,
+                `Upload your ${converter.from} file using drag-and-drop or tap to browse.`,
                 `Click "Convert to ${converter.to}" to start the conversion.`,
                 `Download your converted ${converter.to} file once processing is complete.`,
               ].map((step, i) => (
@@ -162,8 +225,8 @@ const ConverterPage = () => {
 
           {/* FAQ */}
           <div className="mt-10">
-            <h2 className="font-display text-xl font-bold text-foreground">FAQ</h2>
-            <div className="mt-4 space-y-3">
+            <h2 className="font-display text-lg font-bold text-foreground sm:text-xl">FAQ</h2>
+            <div className="mt-4 space-y-2.5">
               {faqs.map((faq, i) => (
                 <details key={i} className="group rounded-xl border border-border bg-card p-4 shadow-card">
                   <summary className="cursor-pointer font-semibold text-foreground text-sm list-none flex items-center justify-between">
@@ -179,8 +242,8 @@ const ConverterPage = () => {
           {/* Related */}
           {related.length > 0 && (
             <div className="mt-10">
-              <h2 className="font-display text-xl font-bold text-foreground">Related Converters</h2>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <h2 className="font-display text-lg font-bold text-foreground sm:text-xl">Related Converters</h2>
+              <div className="mt-4 grid gap-3 grid-cols-2">
                 {related.map(c => (
                   <ConverterCard key={c.slug} converter={c} />
                 ))}
