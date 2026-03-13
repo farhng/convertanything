@@ -685,16 +685,25 @@ export const pdfTools: PdfTool[] = [
     maxFiles: 1,
     acceptedFormats: '.pdf',
     outputFormat: 'pdf',
-    options: [],
-    metaDescription: 'Free online PDF redaction tool. Permanently remove sensitive information from PDFs.',
+    options: [
+      {
+        id: 'searchText',
+        label: 'Text to redact',
+        type: 'text',
+        placeholder: 'e.g. SSN, email, phone number, or specific text',
+        defaultValue: '',
+      },
+    ],
+    metaDescription: 'Free online PDF redaction tool. Search and permanently remove sensitive text from PDFs.',
     howTo: [
       'Upload the PDF with content to redact.',
-      'Select areas or text to redact.',
-      'Click "Redact" to permanently remove content.',
+      'Enter the text you want to find and redact.',
+      'Click "Redact" to permanently remove all occurrences.',
       'Download your redacted PDF.',
     ],
     faqs: [
-      { q: 'Is redacted content truly removed?', a: 'Yes, redacted content is permanently and irreversibly removed from the document.' },
+      { q: 'Is redacted content truly removed?', a: 'Yes, the PDF is flattened so redacted text is permanently and irreversibly removed.' },
+      { q: 'How does it work?', a: 'We search for the specified text, black it out, and flatten the PDF so the original text cannot be recovered.' },
     ],
   },
 
