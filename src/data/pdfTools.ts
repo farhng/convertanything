@@ -243,7 +243,17 @@ export const pdfTools: PdfTool[] = [
     maxFiles: 1,
     acceptedFormats: '.pdf',
     outputFormat: 'pdf',
-    options: [],
+    options: [
+      {
+        id: 'margin',
+        label: 'Margin to trim (points)',
+        type: 'number',
+        defaultValue: 36,
+        min: 0,
+        max: 200,
+        step: 1,
+      },
+    ],
     metaDescription: 'Free online PDF cropper. Trim margins and adjust page dimensions of your PDF files.',
     howTo: [
       'Upload the PDF file you want to crop.',
