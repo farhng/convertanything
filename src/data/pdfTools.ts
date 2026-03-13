@@ -636,7 +636,6 @@ export const pdfTools: PdfTool[] = [
     faqs: [
       { q: 'Is the digital signature legally binding?', a: 'Digital signatures have legal validity in many jurisdictions. Check your local laws for specifics.' },
     ],
-    comingSoon: true,
   },
   {
     id: 'redact-pdf',
