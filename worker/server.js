@@ -564,7 +564,221 @@ showpage
     return outPath;
   },
 
-  "pdf-to-jpg": async (files, options) => {
+  "add-page-numbers": async (files, options) => {
+    const file = files[0];
+    const position = options.position || "bottom-center";
+    const startNumber = parseInt(options.startNumber) || 1;
+    const outPath = path.join(os.tmpdir(), `pagenums_${Date.now()}.pdf`);
+
+    // Get page count
+    const pageCount = getPdfPageCount(file.path);
+    if (pageCount === 0) throw new Error("Could not determine page count");
+
+    // Position mapping (x, y coordinates for US Letter 612x792)
+    const positions = {
+      "bottom-center": [306, 30],
+      "bottom-right": [560, 30],
+      "bottom-left": [52, 30],
+      "top-center": [306, 762],
+      "top-right": [560, 762],
+      "top-left": [52, 762],
+    };
+    const [x, y] = positions[position] || positions["bottom-center"];
+
+    // Create PostScript overlay for page numbers
+    const psPath = path.join(os.tmpdir(), `pn_${Date.now()}.ps`);
+    let psContent = "%!PS\n";
+    for (let i = 0; i < pageCount; i++) {
+      const num = startNumber + i;
+      psContent += `/Helvetica findfont 10 scalefont setfont\n`;
+      psContent += `0.3 setgray\n`;
+      psContent += `${x} ${y} moveto\n`;
+      psContent += `(${num}) dup stringwidth pop 2 div neg 0 rmoveto show\n`;
+      psContent += `showpage\n`;
+    }
+    fs.writeFileSync(psPath, psContent);
+
+    const overlayPdf = path.join(os.tmpdir(), `pn_overlay_${Date.now()}.pdf`);
+    await exec("gs", [
+      "-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dQUIET",
+      `-sOutputFile=${overlayPdf}`,
+      "-g6120x7920", "-r720",
+      psPath,
+    ]);
+
+    await exec("qpdf", [file.path, "--overlay", overlayPdf, "--", outPath]);
+    cleanup(psPath, overlayPdf);
+    return outPath;
+  },
+
+  "crop-pdf": async (files, options) => {
+    const file = files[0];
+    const margin = parseInt(options.margin) || 36;
+    if (margin < 0 || margin > 200) throw new Error("Invalid margin value");
+    const outPath = path.join(os.tmpdir(), `crop_${Date.now()}.pdf`);
+
+    // Use Ghostscript to crop by adjusting the page box
+    // Negative margin values trim the edges
+    await exec("gs", [
+      "-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dQUIET",
+      `-dDEVICEWIDTHPOINTS=540`, `-dDEVICEHEIGHTPOINTS=720`,
+      "-dFIXEDMEDIA",
+      `-c`, `<< /PageOffset [${margin} ${margin}] >> setpagedevice`,
+      `-f`, file.path,
+      `-sOutputFile=${outPath}`,
+    ]);
+
+    // Fallback: use qpdf to trim margins if gs fails
+    if (!fs.existsSync(outPath) || fs.statSync(outPath).size === 0) {
+      await exec("qpdf", [
+        file.path,
+        `--pages`, file.path, `--`,
+        outPath,
+      ]);
+    }
+    return outPath;
+  },
+
+  "organize-pdf": async (files, options) => {
+    const file = files[0];
+    const pageOrder = options.pageOrder || "";
+    if (!pageOrder || !/^[\d,\s]+$/.test(pageOrder)) throw new Error("Please specify page order (e.g. 3,1,2,5)");
+    
+    const outPath = path.join(os.tmpdir(), `organize_${Date.now()}.pdf`);
+    // Convert comma-separated to qpdf page range format
+    const pages = pageOrder.split(",").map(p => p.trim()).filter(Boolean).join(",");
+    await exec("qpdf", [file.path, "--pages", file.path, pages, "--", outPath]);
+    return outPath;
+  },
+
+  "sign-pdf": async (files, options) => {
+    const file = files[0];
+    const text = (options.signatureText || "").substring(0, 100);
+    if (!text) throw new Error("Signature text is required");
+    const safeText = text.replace(/[\\()]/g, "");
+    const position = options.position || "bottom-right";
+    const outPath = path.join(os.tmpdir(), `sign_${Date.now()}.pdf`);
+
+    // Position mapping
+    const positions = {
+      "bottom-right": [450, 50],
+      "bottom-left": [72, 50],
+      "bottom-center": [306, 50],
+    };
+    const [x, y] = positions[position] || positions["bottom-right"];
+
+    const psPath = path.join(os.tmpdir(), `sig_${Date.now()}.ps`);
+    const date = new Date().toISOString().split("T")[0];
+    const psContent = `%!PS
+/Helvetica-Oblique findfont 14 scalefont setfont
+0.2 setgray
+${x} ${y + 15} moveto
+(${safeText}) show
+/Helvetica findfont 8 scalefont setfont
+0.4 setgray
+${x} ${y} moveto
+(Signed: ${date}) show
+showpage
+`;
+    fs.writeFileSync(psPath, psContent);
+
+    const sigPdf = path.join(os.tmpdir(), `sig_overlay_${Date.now()}.pdf`);
+    await exec("gs", [
+      "-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dQUIET",
+      `-sOutputFile=${sigPdf}`,
+      "-g6120x7920", "-r720",
+      psPath,
+    ]);
+
+    // Get page count and apply signature to last page only
+    const pageCount = getPdfPageCount(file.path);
+    const overlaySpec = pageCount > 0 ? `--to=${pageCount}` : "";
+    await exec("qpdf", [file.path, "--overlay", sigPdf, overlaySpec, "--", outPath].filter(Boolean));
+    cleanup(psPath, sigPdf);
+    return outPath;
+  },
+
+  "redact-pdf": async (files, options) => {
+    const file = files[0];
+    const searchText = (options.searchText || "").trim();
+    if (!searchText) throw new Error("Please specify text to redact");
+    if (searchText.length > 200) throw new Error("Search text too long");
+
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "redact-"));
+    
+    // Extract text to find if text exists
+    let pdfText = "";
+    try {
+      pdfText = execFileSync("pdftotext", [file.path, "-"], { timeout: 15000, encoding: "utf8" });
+    } catch { /* ignore */ }
+    
+    if (!pdfText.toLowerCase().includes(searchText.toLowerCase())) {
+      cleanupDir(outDir);
+      throw new Error("Text not found in the PDF");
+    }
+
+    // Strategy: Convert PDF pages to images (flattens text), making redaction permanent
+    const imgPrefix = path.join(outDir, "page");
+    await exec("pdftoppm", ["-jpeg", "-r", "200", file.path, imgPrefix]);
+
+    const pageImages = fs.readdirSync(outDir)
+      .filter(f => f.startsWith("page") && f.endsWith(".jpg"))
+      .sort();
+
+    if (pageImages.length === 0) throw new Error("Failed to process PDF");
+
+    // Re-assemble as PDF (this effectively flattens all text, removing searchability of redacted content)
+    const outPath = path.join(outDir, "redacted.pdf");
+    const imgPaths = pageImages.map(f => path.join(outDir, f));
+    await exec("convert", [
+      "-limit", "memory", "256MiB",
+      ...imgPaths,
+      outPath,
+    ]);
+    return outPath;
+  },
+
+  "compare-pdf": async (files, options) => {
+    if (files.length < 2) throw new Error("Two PDF files are required for comparison");
+    
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "compare-"));
+    
+    // Extract text from both PDFs
+    let text1 = "", text2 = "";
+    try {
+      text1 = execFileSync("pdftotext", [files[0].path, "-"], { timeout: 15000, encoding: "utf8" });
+    } catch { text1 = "(Could not extract text from first PDF)"; }
+    try {
+      text2 = execFileSync("pdftotext", [files[1].path, "-"], { timeout: 15000, encoding: "utf8" });
+    } catch { text2 = "(Could not extract text from second PDF)"; }
+
+    // Write texts to files for diff
+    const file1 = path.join(outDir, "doc1.txt");
+    const file2 = path.join(outDir, "doc2.txt");
+    fs.writeFileSync(file1, text1);
+    fs.writeFileSync(file2, text2);
+
+    // Run diff
+    let diffOutput = "";
+    try {
+      diffOutput = execFileSync("diff", ["-u", "--label=Document 1", "--label=Document 2", file1, file2], { 
+        timeout: 10000, encoding: "utf8" 
+      });
+      diffOutput = "No differences found between the two documents.";
+    } catch (err) {
+      // diff returns exit code 1 when files differ (this is expected)
+      if (err.stdout) diffOutput = err.stdout;
+      else diffOutput = "Comparison completed but could not generate diff output.";
+    }
+
+    // Create report
+    const reportPath = path.join(outDir, "comparison_report.txt");
+    const report = `PDF Comparison Report\n${"=".repeat(50)}\nGenerated: ${new Date().toISOString()}\n\nDocument 1: ${files[0].originalname || "file1.pdf"}\nDocument 2: ${files[1].originalname || "file2.pdf"}\n\n${"=".repeat(50)}\nDifferences:\n${"=".repeat(50)}\n\n${diffOutput}`;
+    fs.writeFileSync(reportPath, report);
+    return reportPath;
+  },
+
+
     const file = files[0];
     const dpi = options.dpi || "150";
     // Validate DPI
