@@ -21,6 +21,7 @@ RUN apt-get update && apt-get install -y \
   tesseract-ocr-fra \
   tesseract-ocr-deu \
   tesseract-ocr-chi-sim \
+  diffutils \
   python3 \
   python3-pip \
   && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \

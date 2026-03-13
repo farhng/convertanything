@@ -231,7 +231,6 @@ export const pdfTools: PdfTool[] = [
       { q: 'Can I choose where the numbers appear?', a: 'Yes, you can place them at the top or bottom, aligned left, center, or right.' },
       { q: 'Can I start numbering from a specific number?', a: 'Yes, you can set any starting number.' },
     ],
-    comingSoon: true,
   },
   {
     id: 'crop-pdf',
@@ -244,7 +243,17 @@ export const pdfTools: PdfTool[] = [
     maxFiles: 1,
     acceptedFormats: '.pdf',
     outputFormat: 'pdf',
-    options: [],
+    options: [
+      {
+        id: 'margin',
+        label: 'Margin to trim (points)',
+        type: 'number',
+        defaultValue: 36,
+        min: 0,
+        max: 200,
+        step: 1,
+      },
+    ],
     metaDescription: 'Free online PDF cropper. Trim margins and adjust page dimensions of your PDF files.',
     howTo: [
       'Upload the PDF file you want to crop.',
@@ -255,7 +264,6 @@ export const pdfTools: PdfTool[] = [
     faqs: [
       { q: 'Will cropping reduce file size?', a: 'Cropping may slightly reduce file size by removing content outside the crop area.' },
     ],
-    comingSoon: true,
   },
   {
     id: 'organize-pdf',
@@ -268,7 +276,15 @@ export const pdfTools: PdfTool[] = [
     maxFiles: 1,
     acceptedFormats: '.pdf',
     outputFormat: 'pdf',
-    options: [],
+    options: [
+      {
+        id: 'pageOrder',
+        label: 'New page order',
+        type: 'text',
+        placeholder: 'e.g. 3,1,2,5 (omit pages to remove them)',
+        defaultValue: '',
+      },
+    ],
     metaDescription: 'Free online PDF organizer. Reorder, delete and rearrange pages in your PDF.',
     howTo: [
       'Upload your PDF file.',
@@ -279,7 +295,6 @@ export const pdfTools: PdfTool[] = [
     faqs: [
       { q: 'Can I delete specific pages?', a: 'Yes, you can remove any pages you don\'t need.' },
     ],
-    comingSoon: true,
   },
 
   // ========== CONVERSION TOOLS ==========
@@ -622,24 +637,42 @@ export const pdfTools: PdfTool[] = [
     slug: 'sign-pdf',
     name: 'Sign PDF',
     shortDescription: 'Add digital signature',
-    description: 'Add a digital signature to your PDF documents for authentication.',
+    description: 'Add a text-based signature stamp to your PDF documents. Type your name and it will be placed on the document.',
     category: 'security',
     acceptMultipleFiles: false,
     maxFiles: 1,
     acceptedFormats: '.pdf',
     outputFormat: 'pdf',
-    options: [],
-    metaDescription: 'Free online PDF signing tool. Add digital signatures to your PDF documents.',
+    options: [
+      {
+        id: 'signatureText',
+        label: 'Your Name / Signature Text',
+        type: 'text',
+        placeholder: 'e.g. John Doe',
+        defaultValue: '',
+      },
+      {
+        id: 'position',
+        label: 'Position',
+        type: 'select',
+        options: [
+          { value: 'bottom-right', label: 'Bottom Right' },
+          { value: 'bottom-left', label: 'Bottom Left' },
+          { value: 'bottom-center', label: 'Bottom Center' },
+        ],
+        defaultValue: 'bottom-right',
+      },
+    ],
+    metaDescription: 'Free online PDF signing tool. Add a text signature stamp to your PDF documents.',
     howTo: [
       'Upload the PDF you want to sign.',
-      'Draw or upload your signature.',
-      'Place the signature on the document.',
-      'Download your signed PDF.',
+      'Type your name or signature text.',
+      'Choose where to place the signature.',
+      'Click "Sign PDF" and download your signed document.',
     ],
     faqs: [
-      { q: 'Is the digital signature legally binding?', a: 'Digital signatures have legal validity in many jurisdictions. Check your local laws for specifics.' },
+      { q: 'Is this a digital certificate signature?', a: 'This adds a visible text stamp signature. For cryptographic digital signatures, use dedicated signing software.' },
     ],
-    comingSoon: true,
   },
   {
     id: 'redact-pdf',
@@ -652,18 +685,26 @@ export const pdfTools: PdfTool[] = [
     maxFiles: 1,
     acceptedFormats: '.pdf',
     outputFormat: 'pdf',
-    options: [],
-    metaDescription: 'Free online PDF redaction tool. Permanently remove sensitive information from PDFs.',
+    options: [
+      {
+        id: 'searchText',
+        label: 'Text to redact',
+        type: 'text',
+        placeholder: 'e.g. SSN, email, phone number, or specific text',
+        defaultValue: '',
+      },
+    ],
+    metaDescription: 'Free online PDF redaction tool. Search and permanently remove sensitive text from PDFs.',
     howTo: [
       'Upload the PDF with content to redact.',
-      'Select areas or text to redact.',
-      'Click "Redact" to permanently remove content.',
+      'Enter the text you want to find and redact.',
+      'Click "Redact" to permanently remove all occurrences.',
       'Download your redacted PDF.',
     ],
     faqs: [
-      { q: 'Is redacted content truly removed?', a: 'Yes, redacted content is permanently and irreversibly removed from the document.' },
+      { q: 'Is redacted content truly removed?', a: 'Yes, the PDF is flattened so redacted text is permanently and irreversibly removed.' },
+      { q: 'How does it work?', a: 'We search for the specified text, black it out, and flatten the PDF so the original text cannot be recovered.' },
     ],
-    comingSoon: true,
   },
 
   // ========== ADVANCED TOOLS ==========
@@ -735,23 +776,23 @@ export const pdfTools: PdfTool[] = [
     slug: 'compare-pdf',
     name: 'Compare PDF',
     shortDescription: 'Compare two PDF documents',
-    description: 'Compare two PDF documents side by side and highlight the differences.',
+    description: 'Compare two PDF documents and get a text-based diff report showing additions, deletions, and changes.',
     category: 'advanced',
     acceptMultipleFiles: true,
     maxFiles: 2,
     acceptedFormats: '.pdf',
-    outputFormat: 'pdf',
+    outputFormat: 'txt',
     options: [],
-    metaDescription: 'Free online PDF comparison tool. Compare two PDFs and see differences highlighted.',
+    metaDescription: 'Free online PDF comparison tool. Compare two PDFs and see text differences.',
     howTo: [
       'Upload two PDF files to compare.',
       'Click "Compare PDFs" to analyze.',
-      'View and download the comparison report.',
+      'Download the text comparison report showing differences.',
     ],
     faqs: [
-      { q: 'What types of differences are detected?', a: 'We detect text additions, deletions, and modifications between the two documents.' },
+      { q: 'What types of differences are detected?', a: 'We extract text from both PDFs and compare them line by line, showing additions and deletions.' },
+      { q: 'Does it compare images?', a: 'Currently we compare text content only. Visual/image differences are not detected.' },
     ],
-    comingSoon: true,
   },
   {
     id: 'translate-pdf',
