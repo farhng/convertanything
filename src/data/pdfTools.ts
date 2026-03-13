@@ -276,7 +276,15 @@ export const pdfTools: PdfTool[] = [
     maxFiles: 1,
     acceptedFormats: '.pdf',
     outputFormat: 'pdf',
-    options: [],
+    options: [
+      {
+        id: 'pageOrder',
+        label: 'New page order',
+        type: 'text',
+        placeholder: 'e.g. 3,1,2,5 (omit pages to remove them)',
+        defaultValue: '',
+      },
+    ],
     metaDescription: 'Free online PDF organizer. Reorder, delete and rearrange pages in your PDF.',
     howTo: [
       'Upload your PDF file.',
