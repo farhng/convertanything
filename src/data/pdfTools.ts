@@ -277,7 +277,6 @@ export const pdfTools: PdfTool[] = [
     faqs: [
       { q: 'Can I delete specific pages?', a: 'Yes, you can remove any pages you don\'t need.' },
     ],
-    comingSoon: true,
   },
 
   // ========== CONVERSION TOOLS ==========
