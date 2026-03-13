@@ -778,7 +778,7 @@ showpage
     return reportPath;
   },
 
-
+  "pdf-to-jpg": async (files, options) => {
     const file = files[0];
     const dpi = options.dpi || "150";
     // Validate DPI
