@@ -231,7 +231,6 @@ export const pdfTools: PdfTool[] = [
       { q: 'Can I choose where the numbers appear?', a: 'Yes, you can place them at the top or bottom, aligned left, center, or right.' },
       { q: 'Can I start numbering from a specific number?', a: 'Yes, you can set any starting number.' },
     ],
-    comingSoon: true,
   },
   {
     id: 'crop-pdf',
