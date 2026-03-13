@@ -254,7 +254,6 @@ export const pdfTools: PdfTool[] = [
     faqs: [
       { q: 'Will cropping reduce file size?', a: 'Cropping may slightly reduce file size by removing content outside the crop area.' },
     ],
-    comingSoon: true,
   },
   {
     id: 'organize-pdf',
