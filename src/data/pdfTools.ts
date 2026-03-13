@@ -659,7 +659,6 @@ export const pdfTools: PdfTool[] = [
     faqs: [
       { q: 'Is redacted content truly removed?', a: 'Yes, redacted content is permanently and irreversibly removed from the document.' },
     ],
-    comingSoon: true,
   },
 
   // ========== ADVANCED TOOLS ==========
