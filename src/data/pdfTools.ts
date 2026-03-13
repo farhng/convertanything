@@ -746,7 +746,6 @@ export const pdfTools: PdfTool[] = [
     faqs: [
       { q: 'What types of differences are detected?', a: 'We detect text additions, deletions, and modifications between the two documents.' },
     ],
-    comingSoon: true,
   },
   {
     id: 'translate-pdf',
