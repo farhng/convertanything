@@ -891,7 +891,10 @@ setInterval(() => {
           entry.startsWith("compress_") || entry.startsWith("rotate_") || entry.startsWith("protect_") ||
           entry.startsWith("unlock_") || entry.startsWith("watermark_") || entry.startsWith("repair_") ||
           entry.startsWith("pdfa_") || entry.startsWith("images_") || entry.startsWith("pdf_images_") ||
-          entry.startsWith("wm_") || entry.startsWith("upload_")) {
+          entry.startsWith("wm_") || entry.startsWith("upload_") || entry.startsWith("pagenums_") ||
+          entry.startsWith("crop_") || entry.startsWith("organize_") || entry.startsWith("sign_") ||
+          entry.startsWith("sig_") || entry.startsWith("pn_") || entry.startsWith("redact-") ||
+          entry.startsWith("compare-") || entry.startsWith("vdl-")) {
         const fullPath = path.join(tmpDir, entry);
         try {
           const stat = fs.statSync(fullPath);
