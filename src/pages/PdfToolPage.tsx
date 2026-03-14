@@ -10,6 +10,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import FileUploadZone from "@/components/FileUploadZone";
 import MultiFileUpload from "@/components/pdf/MultiFileUpload";
+import SEOHead from "@/components/SEOHead";
 import { getPdfToolBySlug, pdfTools, pdfToolCategoryLabels, type PdfToolOption } from "@/data/pdfTools";
 import { usePdfTool } from "@/hooks/usePdfTool";
 
