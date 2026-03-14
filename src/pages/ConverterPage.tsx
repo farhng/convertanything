@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import FileUploadZone from "@/components/FileUploadZone";
 import TrustBar from "@/components/TrustBar";
 import ConverterCard from "@/components/ConverterCard";
+import SEOHead from "@/components/SEOHead";
 import { getConverterBySlug, converters } from "@/data/converters";
 import { useFileConversion } from "@/hooks/useFileConversion";
 
@@ -80,6 +81,21 @@ const ConverterPage = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title={converter.title}
+        description={converter.metaDescription}
+        canonical={`/convert/${converter.slug}`}
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "WebApplication",
+          name: `${converter.from} to ${converter.to} Converter`,
+          description: converter.metaDescription,
+          url: `https://convertanything.lovable.app/convert/${converter.slug}`,
+          applicationCategory: "UtilitiesApplication",
+          operatingSystem: "Any",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        }}
+      />
       <Navbar />
 
       <div className="container mx-auto px-4 py-10 md:py-12">

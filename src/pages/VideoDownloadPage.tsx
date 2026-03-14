@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import TrustBar from "@/components/TrustBar";
+import SEOHead from "@/components/SEOHead";
 import { getVideoDownloadToolBySlug, videoDownloadTools } from "@/data/videoDownloadTools";
 import { useVideoDownload } from "@/hooks/useVideoDownload";
 
@@ -94,6 +95,21 @@ const VideoDownloadPage = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title={`${tool.name} — Free Online`}
+        description={tool.metaDescription}
+        canonical={`/download/${tool.slug}`}
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "WebApplication",
+          name: tool.name,
+          description: tool.metaDescription,
+          url: `https://convertanything.lovable.app/download/${tool.slug}`,
+          applicationCategory: "UtilitiesApplication",
+          operatingSystem: "Any",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        }}
+      />
       <Navbar />
 
       <div className="container mx-auto px-4 py-10 md:py-12">

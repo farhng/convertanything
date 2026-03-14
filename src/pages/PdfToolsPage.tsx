@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import SEOHead from "@/components/SEOHead";
 import {
   pdfTools,
   pdfToolCategoryLabels,
@@ -38,6 +39,11 @@ const PdfToolsPage = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title="Free Online PDF Tools — Merge, Split, Compress, Convert"
+        description="20+ free online PDF tools. Merge, split, compress, rotate, convert, protect, sign, OCR and more. No registration required."
+        canonical="/pdf-tools"
+      />
       <Navbar />
       <div className="container mx-auto px-4 py-12">
         <div className="mx-auto max-w-4xl">
