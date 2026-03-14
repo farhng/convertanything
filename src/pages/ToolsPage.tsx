@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ConverterCard from "@/components/ConverterCard";
+import SEOHead from "@/components/SEOHead";
 import { converters, categoryLabels, type ConverterCategory } from "@/data/converters";
 import { videoDownloadTools } from "@/data/videoDownloadTools";
 import { cn } from "@/lib/utils";
