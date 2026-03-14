@@ -8,6 +8,7 @@ import FormatSelector from "@/components/FormatSelector";
 import ConverterCard from "@/components/ConverterCard";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import SEOHead from "@/components/SEOHead";
 import { converters, popularConverters, categoryLabels, type ConverterCategory } from "@/data/converters";
 import { videoDownloadTools } from "@/data/videoDownloadTools";
 import { useState } from "react";
