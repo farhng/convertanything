@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import TrustBar from "@/components/TrustBar";
+import SEOHead from "@/components/SEOHead";
 import { getVideoDownloadToolBySlug, videoDownloadTools } from "@/data/videoDownloadTools";
 import { useVideoDownload } from "@/hooks/useVideoDownload";
 
