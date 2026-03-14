@@ -55,6 +55,11 @@ const ToolsPage = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title="All File Conversion Tools — 60+ Free Online Converters"
+        description="Browse 60+ free online file conversion tools. Convert documents, images, videos, audio, data, archives. Download YouTube, TikTok, Instagram videos."
+        canonical="/tools"
+      />
       <Navbar />
       <div className="container mx-auto px-4 py-12">
         <div className="mx-auto max-w-4xl">

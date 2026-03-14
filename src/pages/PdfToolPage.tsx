@@ -84,7 +84,6 @@ const PdfToolPage = () => {
     .filter((t) => t.category === tool.category && t.slug !== tool.slug && !t.comingSoon)
     .slice(0, 4);
 
-  // JSON-LD structured data
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
@@ -98,8 +97,13 @@ const PdfToolPage = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title={`${tool.name} Online Free`}
+        description={tool.metaDescription}
+        canonical={`/pdf/${tool.slug}`}
+        jsonLd={jsonLd}
+      />
       <Navbar />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       <div className="container mx-auto px-4 py-12">
         <div className="mx-auto max-w-2xl">

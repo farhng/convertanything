@@ -40,6 +40,21 @@ const HomePage = () => {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title="FileConvert — Free Online File Converter | 60+ Formats"
+        description="Convert files online for free. PDF, DOCX, JPG, PNG, MP4, MP3, CSV and 60+ formats. Download YouTube, TikTok, Instagram videos. Fast, secure, no registration."
+        canonical="/"
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "WebApplication",
+          name: "FileConvert",
+          url: "https://convertanything.lovable.app",
+          description: "Free online file converter supporting 60+ formats. Convert documents, images, videos, audio and more.",
+          applicationCategory: "UtilitiesApplication",
+          operatingSystem: "Any",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        }}
+      />
       <Navbar />
 
       {/* Hero */}
