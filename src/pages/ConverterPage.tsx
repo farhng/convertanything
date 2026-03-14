@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import FileUploadZone from "@/components/FileUploadZone";
 import TrustBar from "@/components/TrustBar";
 import ConverterCard from "@/components/ConverterCard";
+import SEOHead from "@/components/SEOHead";
 import { getConverterBySlug, converters } from "@/data/converters";
 import { useFileConversion } from "@/hooks/useFileConversion";
 
